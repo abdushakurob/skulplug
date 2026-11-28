@@ -1,7 +1,9 @@
 import { lazy, Suspense, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Store, Wallet, WifiOff } from 'lucide-react'
+import { motion } from 'motion/react'
 import { LoadingScreen } from '@/components/layout/LoadingScreen'
+import { defaultMotionTransition } from '@/lib/motion'
 import { useAuth } from '@/lib/AuthContext'
 import { useWallet } from '@/lib/wallet'
 import { DashboardProvider, useDashboard } from '@/features/dashboard/store'
@@ -84,6 +86,12 @@ function DashboardShell() {
         />
 
         <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={defaultMotionTransition}
+          >
           {activeTab === 'overview' && (
             <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
@@ -205,6 +213,7 @@ function DashboardShell() {
               <SettingsView onOpenWalletModal={() => setWalletModalOpen(true)} />
             )}
           </Suspense>
+          </motion.div>
         </main>
       </div>
 

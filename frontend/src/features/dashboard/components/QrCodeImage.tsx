@@ -12,14 +12,14 @@ export function QrCodeImage({
   alt?: string
   className?: string
 }) {
-  const [dataUrl, setDataUrl] = useState('')
+  const [generated, setGenerated] = useState<{ value: string; url: string }>({
+    value: '',
+    url: '',
+  })
 
   useEffect(() => {
     let active = true
-    if (!value) {
-      setDataUrl('')
-      return
-    }
+    if (!value) return
     QRCode.toDataURL(value, {
       width: size,
       margin: 2,
@@ -27,15 +27,17 @@ export function QrCodeImage({
       color: { dark: '#071b4a', light: '#ffffff' },
     })
       .then((url) => {
-        if (active) setDataUrl(url)
+        if (active) setGenerated({ value, url })
       })
       .catch(() => {
-        if (active) setDataUrl('')
+        if (active) setGenerated({ value, url: '' })
       })
     return () => {
       active = false
     }
   }, [value, size])
+
+  const dataUrl = value && generated.value === value ? generated.url : ''
 
   if (!dataUrl) {
     return (

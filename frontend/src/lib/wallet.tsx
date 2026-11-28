@@ -200,6 +200,15 @@ function listSolanaWallets(): DetectedWallet[] {
   }
 }
 
+async function disconnectStandardWallet(wallet: Wallet | null): Promise<void> {
+  if (wallet && 'standard:disconnect' in wallet.features) {
+    const disconnectFeature = wallet.features['standard:disconnect'] as {
+      disconnect(): Promise<void>
+    }
+    await disconnectFeature.disconnect().catch(() => undefined)
+  }
+}
+
 const WalletContext = createContext<WalletContextValue | null>(null)
 
 export function WalletProvider({ children }: { children: ReactNode }) {
@@ -293,17 +302,16 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   // Fetch live Devnet balances on mount / address change / reconnect online
   useEffect(() => {
-    if (!address) {
-      setSolBalance(null)
-      setUsdcBalance(null)
-      setSignatures([])
-      setLastUpdated(null)
-      return
-    }
-    void refreshBalance(address)
+    if (!address) return
+    const timer = window.setTimeout(() => {
+      void refreshBalance(address)
+    }, 0)
     const onOnline = () => void refreshBalance(address)
     window.addEventListener('online', onOnline)
-    return () => window.removeEventListener('online', onOnline)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('online', onOnline)
+    }
   }, [address, refreshBalance])
 
   // Persist & auto-reattach Wallet Standard session on page refresh
@@ -318,15 +326,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
     if (existingAccount) {
       activeAccountRef.current = existingAccount
-      const normalized = new PublicKey(existingAccount.address).toBase58()
-      if (normalized !== address) {
-        setAddress(normalized)
-        savePersistedSession({
-          walletName: found.name,
-          address: normalized,
-          connectedAt: new Date().toISOString(),
-        })
-      }
     } else if (silentReconnectTriedRef.current !== found.name) {
       silentReconnectTriedRef.current = found.name
       const connectFeature = found.wallet.features['standard:connect'] as
@@ -450,28 +449,20 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const disconnect = useCallback(async () => {
     setError('')
-    try {
-      const wallet = activeWalletRef.current
-      if (wallet && 'standard:disconnect' in wallet.features) {
-        const disconnectFeature = wallet.features['standard:disconnect'] as {
-          disconnect(): Promise<void>
-        }
-        await disconnectFeature.disconnect().catch(() => undefined)
-      }
-    } finally {
-      activeWalletRef.current = null
-      activeAccountRef.current = null
-      silentReconnectTriedRef.current = ''
-      setAddress('')
-      setWalletName('')
-      setSolBalance(null)
-      setUsdcBalance(null)
-      setLastUpdated(null)
-      setCachedBlockhash(null)
-      setSignatures([])
-      savePersistedSession(null)
-      writeCachedSnapshot(null)
-    }
+    const currentWallet = activeWalletRef.current
+    activeWalletRef.current = null
+    activeAccountRef.current = null
+    silentReconnectTriedRef.current = ''
+    setAddress('')
+    setWalletName('')
+    setSolBalance(null)
+    setUsdcBalance(null)
+    setLastUpdated(null)
+    setCachedBlockhash(null)
+    setSignatures([])
+    savePersistedSession(null)
+    writeCachedSnapshot(null)
+    await disconnectStandardWallet(currentWallet)
   }, [])
 
   const requestDevnetAirdrop = useCallback(

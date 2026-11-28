@@ -1,12 +1,14 @@
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  Plug,
   RefreshCw,
   Send,
   Sparkles,
   Wallet,
 } from 'lucide-react'
+import { motion } from 'motion/react'
+import { SkulPlugMark } from '@/components/layout/SkulPlugMark'
+import { defaultMotionTransition } from '@/lib/motion'
 import { useWallet } from '@/lib/wallet'
 import { useDashboard } from '../store'
 import { explorerAddressUrl, formatSol, shortenAddress } from '../utils'
@@ -60,8 +62,8 @@ export function WalletHeroCard({
             }}
           >
             <div className="flex items-start justify-between gap-2">
-              <span className="size-8 rounded-lg bg-[#4b1f12]/12 flex items-center justify-center text-[#4b1f12]">
-                <Plug className="size-4" strokeWidth={2.4} />
+              <span className="size-9 rounded-lg bg-white/75 flex items-center justify-center shadow-2xs">
+                <SkulPlugMark className="size-6" />
               </span>
               <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#4b1f12]/70">
                 Devnet
@@ -201,41 +203,53 @@ export function WalletHeroCard({
 
           {/* 4 clean big action buttons */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5">
-            <button
+            <motion.button
               type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={defaultMotionTransition}
               onClick={onOpenFund}
               className="bg-plug-600 hover:bg-plug-500 text-white rounded-2xl py-4 flex flex-col items-center gap-2 font-semibold text-sm shadow-button transition-colors cursor-pointer"
             >
               <Sparkles className="size-5" strokeWidth={2.1} />
               <span>Fund</span>
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={defaultMotionTransition}
               onClick={onOpenSend}
               className="bg-white hover:bg-[#fff6f2] text-ink rounded-2xl py-4 flex flex-col items-center gap-2 font-semibold text-sm shadow-sm transition-colors cursor-pointer"
             >
               <Send className="size-5 text-plug-600" strokeWidth={2.1} />
               <span>Send</span>
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={defaultMotionTransition}
               onClick={onOpenReceive}
               className="bg-white hover:bg-[#fff6f2] text-ink rounded-2xl py-4 flex flex-col items-center gap-2 font-semibold text-sm shadow-sm transition-colors cursor-pointer"
             >
               <ArrowDownLeft className="size-5 text-plug-600" strokeWidth={2.1} />
               <span>Receive</span>
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.98 }}
+              transition={defaultMotionTransition}
               onClick={onOpenRelay}
               className="bg-white hover:bg-[#fff6f2] text-ink rounded-2xl py-4 flex flex-col items-center gap-2 font-semibold text-sm shadow-sm transition-colors cursor-pointer"
             >
               <RefreshCw className="size-5 text-plug-600" strokeWidth={2.1} />
               <span>Relay</span>
-            </button>
+            </motion.button>
           </div>
         </div>
       )}

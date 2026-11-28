@@ -9,7 +9,9 @@ import {
 } from 'react'
 import { useAuth } from '@/lib/AuthContext'
 import { supabase } from '@/lib/useAuth'
+import { getUserIdentity } from '@/lib/userProfile'
 import { useWallet } from '@/lib/wallet'
+import type { User } from '@supabase/supabase-js'
 import type {
   BusinessOrder,
   CampusLocation,
@@ -67,36 +69,16 @@ function writeLocalCache(userId: string, data: LocalFallbackData) {
   }
 }
 
-function deriveProfileFromUser(
-  user: {
-    email?: string
-    user_metadata?: Record<string, unknown>
-  } | null,
-): UserProfile {
-  const meta = user?.user_metadata ?? {}
-  const fallbackName = user?.email
-    ? user.email
-        .split('@')[0]
-        .replace(/[._-]+/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase())
-    : ''
-  const fullName = String(meta.full_name || meta.name || fallbackName || 'Campus User')
-  const rawHandle = String(
-    meta.handle ||
-      fullName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_|_$/g, '')
-        .slice(0, 16) ||
-      'student',
-  )
+function deriveProfileFromUser(user: User | null): UserProfile {
+  const identity = getUserIdentity(user)
+  const meta = (user?.user_metadata ?? {}) as Record<string, unknown>
   return {
-    fullName,
-    handle: rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`,
-    university: String(meta.university || 'FUTMinna'),
+    fullName: identity.fullName,
+    handle: `@${identity.handle}`,
+    university: identity.university,
     campus: (meta.campus === 'Bosso' ? 'Bosso' : 'Gidan Kwano') as CampusLocation,
-    department: String(meta.department || ''),
-    businessMode: Boolean(meta.business_mode),
+    department: String(meta.department || identity.level || ''),
+    businessMode: identity.businessMode,
     offlineReserveSol: typeof meta.offline_reserve_sol === 'number' ? meta.offline_reserve_sol : 0.5,
   }
 }
@@ -201,7 +183,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   )
 
-  const [profile, setProfile] = useState<UserProfile>(() => deriveProfileFromUser(user))
+  const [profileOverrides, setProfileOverrides] = useState<Partial<UserProfile>>({})
+  const profile = useMemo<UserProfile>(
+    () => ({ ...deriveProfileFromUser(user), ...profileOverrides }),
+    [user, profileOverrides],
+  )
   const [listings, setListings] = useState<Listing[]>([])
   const [escrows, setEscrows] = useState<EscrowItem[]>([])
   const [splitBills, setSplitBills] = useState<SplitBill[]>([])
@@ -251,11 +237,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     }
   }, [pushToast])
 
-  // Keep profile synced when Supabase user changes
-  useEffect(() => {
-    setProfile(deriveProfileFromUser(user))
-  }, [user])
-
   // Persist connected wallet address in Supabase user_metadata so it follows the user
   useEffect(() => {
     if (!user || !wallet.address) return
@@ -283,7 +264,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       setLoadingData(false)
       return
     }
-    setLoadingData(true)
     const cached = readLocalCache(userId)
 
     if (!navigator.onLine) {
@@ -411,13 +391,16 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   }, [userId])
 
   useEffect(() => {
-    void reloadData()
+    const id = window.setTimeout(() => {
+      void reloadData()
+    }, 0)
+    return () => window.clearTimeout(id)
   }, [reloadData])
 
   const updateProfile = useCallback(
     async (patch: Partial<UserProfile>) => {
       const next = { ...profile, ...patch }
-      setProfile(next)
+      setProfileOverrides((prev) => ({ ...prev, ...patch }))
       const { error } = await supabase.auth.updateUser({
         data: {
           full_name: next.fullName,
@@ -455,8 +438,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
   const toggleBusinessMode = useCallback(async () => {
     const nextMode = !profile.businessMode
-    const nextProfile = { ...profile, businessMode: nextMode }
-    setProfile(nextProfile)
+    setProfileOverrides((prev) => ({ ...prev, businessMode: nextMode }))
     await supabase.auth
       .updateUser({ data: { business_mode: nextMode } })
       .catch(() => undefined)
