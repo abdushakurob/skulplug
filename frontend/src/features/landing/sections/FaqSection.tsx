@@ -1,0 +1,57 @@
+import { useState } from 'react'
+import { Minus, Plus } from 'lucide-react'
+import { cn } from '@/lib/cn'
+import { Section, SectionHeader } from '@/components/ui'
+import { FAQ } from '../data/faq'
+
+export function FaqSection() {
+  const { id, badge, title, description, items } = FAQ
+  const [openId, setOpenId] = useState<string | null>(items[0]?.id ?? null)
+
+  return (
+    <Section id={id} className="bg-white" containerClassName="flex items-start justify-between gap-20 py-[104px]">
+      <SectionHeader
+        align="left"
+        badge={badge}
+        title={title}
+        description={description}
+        className="w-[440px] shrink-0"
+      />
+
+      <div className="flex flex-1 flex-col gap-3">
+        {items.map((item) => {
+          const isOpen = openId === item.id
+
+          return (
+            <div
+              key={item.id}
+              className={cn(
+                'rounded-2xl border px-6 py-[22px] transition-colors',
+                isOpen ? 'border-plug-100 bg-[#fff8f5]' : 'border-border bg-white',
+              )}
+            >
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpenId(isOpen ? null : item.id)}
+                className="flex w-full items-center justify-between gap-4 text-left"
+              >
+                <span className="font-display text-lg font-semibold text-ink">{item.question}</span>
+                <span
+                  className={cn(
+                    'flex size-8 shrink-0 items-center justify-center rounded-full transition-colors',
+                    isOpen ? 'bg-plug-600 text-white' : 'bg-surface text-ink',
+                  )}
+                >
+                  {isOpen ? <Minus size={16} aria-hidden="true" /> : <Plus size={16} aria-hidden="true" />}
+                </span>
+              </button>
+
+              {isOpen && <p className="mt-3 text-base leading-[1.6] text-muted">{item.answer}</p>}
+            </div>
+          )
+        })}
+      </div>
+    </Section>
+  )
+}
