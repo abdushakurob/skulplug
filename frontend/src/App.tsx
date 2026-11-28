@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from '@/lib/AuthContext'
 import LandingPage from '@/pages/LandingPage'
@@ -5,6 +6,8 @@ import OnboardingPage from '@/pages/OnboardingPage'
 import SignInPage from '@/pages/SignInPage'
 import SignUpPage from '@/pages/SignUpPage'
 import ForgotPasswordPage from '@/pages/ForgotPasswordPage'
+
+const DashboardPage = lazy(() => import('@/pages/DashboardPage'))
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -35,6 +38,11 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/dashboard" element={
+          <ProtectedRoute>
+            <Suspense fallback={<p>Loading dashboard…</p>}><DashboardPage /></Suspense>
+          </ProtectedRoute>
+        } />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

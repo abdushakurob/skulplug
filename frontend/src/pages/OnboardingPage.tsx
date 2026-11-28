@@ -412,7 +412,7 @@ export default function OnboardingPage() {
               ))}
             </div>
 
-            <Button href="/" className="mt-1">
+            <Button href="/dashboard" className="mt-1">
               Go to dashboard
             </Button>
           </div>

@@ -10,7 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@solana/web3.js": "^1.99.0",
     "@supabase/supabase-js": "^2.119.2",
+    "@wallet-standard/app": "^1.1.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.83.0",
     "react": "^19.3.1",
