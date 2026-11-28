@@ -12,6 +12,9 @@ import {
 } from 'lucide-react'
 import { Badge, Button, IconTile } from '@/components/ui'
 import { Logo } from '@/components/layout/Logo'
+import { useAuth } from '@/lib/AuthContext'
+import { saveUserProfileMetadata } from '@/lib/useAuth'
+import { deriveHandle, getInitials, getUserIdentity } from '@/lib/userProfile'
 
 type AccountType = 'student' | 'business'
 type WalletOption = 'create' | 'connect'
@@ -51,25 +54,40 @@ const ACCOUNT_OPTIONS = [
 export default function OnboardingPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const initialName = (location.state as { name?: string } | null)?.name || 'Tolu Adebayo'
+  const { user } = useAuth()
+  const identity = getUserIdentity(user)
+  const stateName = (location.state as { name?: string } | null)?.name?.trim()
+  const initialName = stateName || identity.fullName
+  const initialHandle = stateName ? deriveHandle(stateName) : identity.handle
 
   const [step, setStep] = useState(0) // 0: Account type, 1: Profile, 2: Wallet, 3: All set
-  const [accountType, setAccountType] = useState<AccountType>('student')
+  const [accountType, setAccountType] = useState<AccountType>(
+    identity.businessMode ? 'business' : 'student',
+  )
   const [fullName, setFullName] = useState(initialName)
-  const [university, setUniversity] = useState('FUT Minna')
-  const [level, setLevel] = useState('200 Level')
-  const [username, setUsername] = useState('tolu_a')
+  const [university, setUniversity] = useState(identity.university)
+  const [level, setLevel] = useState(identity.level)
+  const [username, setUsername] = useState(initialHandle)
   const [walletOption, setWalletOption] = useState<WalletOption>('create')
+  const [saving, setSaving] = useState(false)
 
-  const initials = fullName
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('') || 'TA'
-
-  const firstName = fullName.split(' ')[0] || 'Tolu'
+  const initials = getInitials(fullName)
+  const firstName = fullName.trim().split(/\s+/)[0] || identity.firstName
   const progressBars = step === 3 ? 4 : step + 2
+
+  const handleCompleteSetup = async () => {
+    setSaving(true)
+    await saveUserProfileMetadata({
+      fullName: fullName.trim() || initialName,
+      handle: username.trim() || deriveHandle(fullName),
+      university,
+      level,
+      accountType,
+      walletOption,
+    })
+    setSaving(false)
+    setStep(3)
+  }
 
   return (
     <div
@@ -339,10 +357,12 @@ export default function OnboardingPage() {
             </div>
 
             <div className="flex w-full items-center justify-between">
-              <Button variant="secondary" onClick={() => setStep(1)}>
+              <Button variant="secondary" onClick={() => setStep(1)} disabled={saving}>
                 Back
               </Button>
-              <Button onClick={() => setStep(3)}>Complete setup</Button>
+              <Button onClick={handleCompleteSetup} disabled={saving}>
+                {saving ? 'Saving profile…' : 'Complete setup'}
+              </Button>
             </div>
           </div>
         )}

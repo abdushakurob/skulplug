@@ -3,7 +3,6 @@ import {
   Briefcase,
   LayoutGrid,
   LogOut,
-  Plug,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -13,6 +12,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { SkulPlugMark } from '@/components/layout/SkulPlugMark'
 import { useDashboard } from '../store'
 import type { DashboardTab } from '../types'
 
@@ -72,12 +72,13 @@ export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) 
             onClick={() => handleSelectTab('overview')}
             className="flex items-center gap-3 text-left focus:outline-none group cursor-pointer"
           >
-            <span className="bg-plug-600 text-white size-9 rounded-[11px] flex items-center justify-center shadow-button transition-transform group-hover:scale-[1.03] shrink-0">
-              <Plug className="size-[18px]" strokeWidth={2.3} />
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-white shadow-tile ring-1 ring-border/70 transition-transform group-hover:scale-[1.03]">
+              <SkulPlugMark className="h-7 w-8" />
             </span>
             <span className="flex flex-col min-w-0">
-              <span className="font-display text-[19px] font-bold text-ink leading-none tracking-[-0.02em]">
-                SkulPlug
+              <span className="font-display text-[19px] font-bold leading-none tracking-[-0.02em]">
+                <span className="text-navy-900">Skul</span>
+                <span className="text-plug-600">Plug</span>
               </span>
               <span className="text-[10px] font-semibold tracking-[0.08em] text-muted mt-1 uppercase">
                 {profile.businessMode ? 'CAMPUS BUSINESS' : 'STUDENT VIEW'}

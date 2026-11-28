@@ -13,7 +13,7 @@ export function PillarsSection() {
         descriptionClassName="max-w-[620px]"
       />
 
-      <div className="mt-10 grid grid-cols-4 gap-6">
+      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:mt-10 xl:grid-cols-4 xl:gap-6">
         {PILLARS.map((pillar) => (
           <PillarCard key={pillar.id} pillar={pillar} />
         ))}

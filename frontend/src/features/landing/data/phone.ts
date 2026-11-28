@@ -59,7 +59,7 @@ export const TOASTS: ToastItem[] = [
     tone: 'success',
     title: 'Escrow released',
     description: '45.00 USDC to @ada_designs',
-    placement: '-left-2.5 top-10',
+    placement: 'left-0 top-10 sm:-left-2.5',
   },
   {
     id: 'bill',
@@ -67,6 +67,6 @@ export const TOASTS: ToastItem[] = [
     tone: 'brand',
     title: 'Bill settled',
     description: 'Hostel light bill · 4 of 4 paid',
-    placement: 'left-[300px] top-[560px]',
+    placement: 'left-1/2 top-[600px] -translate-x-1/2 sm:left-[300px] sm:top-[560px] sm:translate-x-0',
   },
 ]

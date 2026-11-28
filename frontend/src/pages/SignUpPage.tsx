@@ -4,6 +4,7 @@ import { Check, Loader2, Wallet } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { signUpWithEmail, signInWithGoogle } from '@/lib/useAuth'
+import { deriveHandle } from '@/lib/userProfile'
 
 export default function SignUpPage() {
   const navigate = useNavigate()
@@ -15,17 +16,26 @@ export default function SignUpPage() {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const trimmedName = name.trim()
+  const firstName = trimmedName.split(/\s+/)[0]
+  const previewWalletTitle = firstName ? `${firstName}'s wallet` : 'Your campus wallet'
+  const previewHandle = trimmedName
+    ? `@${deriveHandle(trimmedName)} · Devnet`
+    : email.trim()
+      ? `${email.trim()} · Devnet`
+      : '7xKp…f9Qa · Devnet'
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     setLoading(true)
-    const { error: authError } = await signUpWithEmail(email, password)
+    const { error: authError } = await signUpWithEmail(email, password, name)
     setLoading(false)
     if (authError) {
       setError(authError.message)
       return
     }
-    navigate('/onboarding', { replace: true, state: { name: name.trim() || 'User', email } })
+    navigate('/onboarding', { replace: true, state: { name: trimmedName || undefined, email } })
   }
 
   const handleGoogle = async () => {
@@ -39,11 +49,11 @@ export default function SignUpPage() {
 
   return (
     <AuthLayout
-      title="Create your account"
+      title={firstName ? `Welcome to SkulPlug, ${firstName}` : 'Create your account'}
       subtitle="Join your campus marketplace. It takes about a minute, and you can explore before adding any funds."
       footerNote="Your wallet keys stay with you. SkulPlug never holds your funds outside escrow."
       panelBadge="Step 1 of 4"
-      panelTitle="Your wallet comes with your account."
+      panelTitle={firstName ? `${firstName}, your wallet comes with your account.` : 'Your wallet comes with your account.'}
       panelDescription="Connect a wallet you already use, or let SkulPlug create one for you. Either way, only you can approve payments."
       panelTrust={['Browse first', 'Fund later', 'Cancel anytime']}
       panelPreview={
@@ -54,8 +64,8 @@ export default function SignUpPage() {
                 <Wallet size={20} aria-hidden="true" />
               </span>
               <div className="flex flex-col gap-0.5">
-                <p className="font-display text-base font-semibold text-white">Tolu's wallet</p>
-                <p className="text-xs text-white/60">7xKp…f9Qa · Devnet</p>
+                <p className="font-display text-base font-semibold text-white">{previewWalletTitle}</p>
+                <p className="text-xs text-white/60">{previewHandle}</p>
               </div>
             </div>
             <span className="rounded-full bg-success-solid/[0.18] px-2.5 py-1 text-xs font-semibold text-success-on-dark">

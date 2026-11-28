@@ -9,16 +9,20 @@ export function FaqSection() {
   const [openId, setOpenId] = useState<string | null>(items[0]?.id ?? null)
 
   return (
-    <Section id={id} className="bg-white" containerClassName="flex items-start justify-between gap-14 py-18">
+    <Section
+      id={id}
+      className="bg-white"
+      containerClassName="flex flex-col gap-8 py-12 sm:py-16 xl:flex-row xl:items-start xl:justify-between xl:gap-14 xl:py-18"
+    >
       <SectionHeader
         align="left"
         badge={badge}
         title={title}
         description={description}
-        className="w-[440px] shrink-0"
+        className="w-full xl:w-[440px] xl:shrink-0"
       />
 
-      <div className="flex flex-1 flex-col gap-2">
+      <div className="flex w-full flex-col gap-2 xl:flex-1">
         {items.map((item) => {
           const isOpen = openId === item.id
 

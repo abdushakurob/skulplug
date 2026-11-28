@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Loader2, Mail } from 'lucide-react'
+import { Logo } from '@/components/layout/Logo'
 import { Button } from '@/components/ui'
 import { resetPassword } from '@/lib/useAuth'
 
@@ -26,6 +27,9 @@ export default function ForgotPasswordPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-surface px-4">
       <div className="w-full max-w-[420px] rounded-[24px] border border-border bg-white p-10 shadow-sm">
+        <div className="mb-6 flex justify-center">
+          <Logo />
+        </div>
         {sent ? (
           <div className="flex flex-col items-center gap-5 text-center">
             <span className="flex size-14 items-center justify-center rounded-full bg-plug-100 text-plug-600">

@@ -32,7 +32,7 @@ export function PaymentStatusCard({ card, className }: PaymentStatusCardProps) {
   return (
     <div
       className={cn(
-        'flex w-[500px] shrink-0 flex-col gap-4 rounded-[22px] border border-white/10 bg-navy-800 p-6 shadow-panel',
+        'flex w-full max-w-[500px] shrink-0 flex-col gap-4 rounded-[22px] border border-white/10 bg-navy-800 p-4 shadow-panel sm:p-6',
         className,
       )}
     >

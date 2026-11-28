@@ -1,30 +1,30 @@
 import { Link } from 'react-router-dom'
-import { Plug } from 'lucide-react'
 import { cn } from '@/lib/cn'
-import { IconTile } from '@/components/ui'
-
-type LogoTone = 'light' | 'dark'
+import { SkulPlugMark, type LogoTone } from './SkulPlugMark'
 
 interface LogoProps {
   tone?: LogoTone
   className?: string
+  markClassName?: string
 }
 
-const WORDMARK_TONES: Record<LogoTone, string> = {
-  light: 'text-ink',
+const SKUL_TONES: Record<LogoTone, string> = {
+  light: 'text-navy-900',
   dark: 'text-white',
 }
 
-export function Logo({ tone = 'light', className }: LogoProps) {
+const PLUG_TONES: Record<LogoTone, string> = {
+  light: 'text-plug-600',
+  dark: 'text-plug-on-dark',
+}
+
+export function Logo({ tone = 'light', className, markClassName }: LogoProps) {
   return (
     <Link to="/" className={cn('flex items-center gap-2.5', className)} aria-label="SkulPlug home">
-      <IconTile
-        icon={Plug}
-        size={18}
-        className="size-8.5 rounded-[10px] bg-plug-600 text-white shadow-tile"
-      />
-      <span className={cn('font-display text-[21px] font-bold tracking-[-0.6px]', WORDMARK_TONES[tone])}>
-        SkulPlug
+      <SkulPlugMark tone={tone} className={cn('h-9 w-10 shrink-0', markClassName)} />
+      <span className="font-display text-[21px] font-bold tracking-[-0.6px]">
+        <span className={SKUL_TONES[tone]}>Skul</span>
+        <span className={PLUG_TONES[tone]}>Plug</span>
       </span>
     </Link>
   )

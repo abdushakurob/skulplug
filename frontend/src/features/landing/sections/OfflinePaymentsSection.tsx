@@ -10,9 +10,9 @@ export function OfflinePaymentsSection() {
     <Section
       id={id}
       className="gradient-offline bg-navy-900"
-      containerClassName="flex items-center justify-between py-20"
+      containerClassName="flex flex-col items-center gap-10 py-12 sm:py-16 xl:flex-row xl:items-center xl:justify-between xl:gap-12 xl:py-20"
     >
-      <div className="flex w-[560px] flex-col items-start gap-5">
+      <div className="flex w-full max-w-[560px] flex-col items-start gap-5">
         <SectionHeader
           align="left"
           tone="dark"
@@ -23,7 +23,7 @@ export function OfflinePaymentsSection() {
           descriptionClassName="max-w-[540px]"
         />
         <OfflineStepList steps={steps} />
-        <div className="pt-2">
+        <div className="pt-1 sm:pt-2">
           <Button variant="outlineInverse" href={cta.href}>
             {cta.label}
           </Button>

@@ -42,7 +42,7 @@ export function SectionHeader({
       {badge && <Badge tone={styles.badge}>{badge}</Badge>}
       <h2
         className={cn(
-          'font-display text-[46px] font-medium leading-[1.12] tracking-[-1.84px]',
+          'font-display text-[32px] font-medium leading-[1.12] tracking-[-1px] sm:text-[38px] sm:tracking-[-1.4px] lg:text-[46px] lg:tracking-[-1.84px]',
           styles.title,
           titleClassName,
         )}

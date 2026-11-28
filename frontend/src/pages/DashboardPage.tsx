@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Store, Wallet, WifiOff } from 'lucide-react'
+import { LoadingScreen } from '@/components/layout/LoadingScreen'
 import { useAuth } from '@/lib/AuthContext'
 import { useWallet } from '@/lib/wallet'
 import { DashboardProvider, useDashboard } from '@/features/dashboard/store'
@@ -22,11 +23,28 @@ import {
   SendPaymentModal,
 } from '@/features/dashboard/components/PaymentActionModals'
 import { ToastStack } from '@/features/dashboard/components/ToastStack'
-import { EscrowPaymentsView } from '@/features/dashboard/views/EscrowPaymentsView'
-import { SplitBillsView } from '@/features/dashboard/views/SplitBillsView'
-import { OfflinePayView } from '@/features/dashboard/views/OfflinePayView'
-import { SettingsView } from '@/features/dashboard/views/SettingsView'
 import './dashboard.css'
+
+const EscrowPaymentsView = lazy(() =>
+  import('@/features/dashboard/views/EscrowPaymentsView').then((m) => ({
+    default: m.EscrowPaymentsView,
+  })),
+)
+const SplitBillsView = lazy(() =>
+  import('@/features/dashboard/views/SplitBillsView').then((m) => ({
+    default: m.SplitBillsView,
+  })),
+)
+const OfflinePayView = lazy(() =>
+  import('@/features/dashboard/views/OfflinePayView').then((m) => ({
+    default: m.OfflinePayView,
+  })),
+)
+const SettingsView = lazy(() =>
+  import('@/features/dashboard/views/SettingsView').then((m) => ({
+    default: m.SettingsView,
+  })),
+)
 
 function DashboardShell() {
   const navigate = useNavigate()
@@ -171,20 +189,22 @@ function DashboardShell() {
             />
           )}
 
-          {activeTab === 'escrow' && (
-            <EscrowPaymentsView
-              onOpenSend={() => setSendModalOpen(true)}
-              onOpenReceive={() => setReceiveModalOpen(true)}
-            />
-          )}
+          <Suspense fallback={<LoadingScreen fullScreen={false} message="Loading view..." />}>
+            {activeTab === 'escrow' && (
+              <EscrowPaymentsView
+                onOpenSend={() => setSendModalOpen(true)}
+                onOpenReceive={() => setReceiveModalOpen(true)}
+              />
+            )}
 
-          {activeTab === 'split-bills' && <SplitBillsView />}
+            {activeTab === 'split-bills' && <SplitBillsView />}
 
-          {activeTab === 'offline-pay' && <OfflinePayView />}
+            {activeTab === 'offline-pay' && <OfflinePayView />}
 
-          {activeTab === 'settings' && (
-            <SettingsView onOpenWalletModal={() => setWalletModalOpen(true)} />
-          )}
+            {activeTab === 'settings' && (
+              <SettingsView onOpenWalletModal={() => setWalletModalOpen(true)} />
+            )}
+          </Suspense>
         </main>
       </div>
 

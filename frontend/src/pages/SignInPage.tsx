@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Check, Clock, Loader2, Users } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { AuthLayout } from '@/features/auth/AuthLayout'
+import { useAuth } from '@/lib/AuthContext'
 import { signInWithEmail, signInWithGoogle } from '@/lib/useAuth'
+import { getUserIdentity } from '@/lib/userProfile'
 
 const SYNC_ITEMS = [
   {
@@ -40,6 +42,7 @@ const SYNC_ITEMS = [
 
 export default function SignInPage() {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [keepSignedIn, setKeepSignedIn] = useState(false)
@@ -47,17 +50,24 @@ export default function SignInPage() {
   const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const typedHandle = email.includes('@')
+    ? email.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+    : ''
+  const activeIdentity = user ? getUserIdentity(user) : null
+  const greetingName = activeIdentity?.firstName || typedHandle
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     setLoading(true)
-    const { error: authError } = await signInWithEmail(email, password)
+    const { data, error: authError } = await signInWithEmail(email, password)
     setLoading(false)
     if (authError) {
       setError(authError.message)
       return
     }
-    navigate('/onboarding', { replace: true })
+    const onboardingDone = Boolean(data.user?.user_metadata?.onboarding_completed)
+    navigate(onboardingDone ? '/dashboard' : '/onboarding', { replace: true })
   }
 
   const handleGoogle = async () => {
@@ -71,7 +81,7 @@ export default function SignInPage() {
 
   return (
     <AuthLayout
-      title="Welcome back"
+      title={greetingName ? `Welcome back, ${greetingName}` : 'Welcome back'}
       subtitle="Sign in to pick up your orders, payments, and pending offline transactions."
       footerNote="Protected by wallet-level signing. We never ask for your seed phrase."
       panelBadge="Welcome back"

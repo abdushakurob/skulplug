@@ -33,10 +33,10 @@ export function ActivityList() {
 
       <ul className="rounded-2xl border bg-white px-3.5 py-0.5">
         {activity.map(({ id, icon, tone, title, meta, amount, status }) => (
-          <li key={id} className="flex items-center justify-between border-b py-2 last:border-b-0">
+          <li key={id} className="flex min-w-0 items-center justify-between gap-2 border-b py-2 last:border-b-0">
             <div className="flex items-center gap-2.5">
               <IconTile icon={icon} size={17} className={cn('size-8 rounded-full', ICON_TONES[tone])} />
-              <div className="flex flex-col gap-px">
+              <div className="flex min-w-0 flex-col gap-px">
                 <p className="text-[13px] font-semibold text-ink">{title}</p>
                 <p className="text-[11px] text-muted">{meta}</p>
               </div>

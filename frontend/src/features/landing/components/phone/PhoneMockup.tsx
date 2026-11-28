@@ -14,7 +14,7 @@ export function PhoneMockup({ className }: PhoneMockupProps) {
   const { statusBar, greeting, userName } = PHONE
 
   return (
-    <div className={cn('w-[340px] rounded-[46px] bg-phone-bezel p-2 shadow-phone', className)}>
+    <div className={cn('w-[340px] max-w-full rounded-[46px] bg-phone-bezel p-2 shadow-phone', className)}>
       <div className="flex flex-col gap-3 rounded-[36px] bg-surface px-4 pb-4 pt-3">
         <div className="flex justify-between">
           <span className="text-[13px] font-semibold text-ink">{statusBar.time}</span>
