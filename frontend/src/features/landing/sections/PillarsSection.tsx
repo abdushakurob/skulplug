@@ -5,7 +5,7 @@ import { PILLARS, PILLARS_HEADER } from '../data/pillars'
 
 export function PillarsSection() {
   return (
-    <Section id={SECTION_IDS.pillars} className="bg-white" containerClassName="py-[104px]">
+    <Section id={SECTION_IDS.pillars} className="bg-white" containerClassName="py-18">
       <SectionHeader
         {...PILLARS_HEADER}
         className="mx-auto"
@@ -13,7 +13,7 @@ export function PillarsSection() {
         descriptionClassName="max-w-[620px]"
       />
 
-      <div className="mt-14 grid grid-cols-4 gap-6">
+      <div className="mt-10 grid grid-cols-4 gap-6">
         {PILLARS.map((pillar) => (
           <PillarCard key={pillar.id} pillar={pillar} />
         ))}

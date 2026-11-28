@@ -43,13 +43,13 @@ export function StatusTimeline({ steps }: StatusTimelineProps) {
         const isLast = index === steps.length - 1
 
         return (
-          <li key={step.id} className="flex gap-3.5">
+          <li key={step.id} className="flex gap-3">
             <div className="flex flex-col items-center gap-1">
               <TimelineMarker status={step.status} />
-              {!isLast && <span className="h-[30px] w-0.5 bg-white/15" />}
+              {!isLast && <span className="h-6 w-0.5 bg-white/15" />}
             </div>
 
-            <div className={cn('flex flex-col gap-[3px]', !isLast && 'pb-2.5')}>
+            <div className={cn('flex flex-col gap-[3px]', !isLast && 'pb-2')}>
               <div className="flex items-center gap-2">
                 <p className={cn('text-[15px] font-semibold', STATUS_STYLES[step.status].title)}>{step.title}</p>
                 {step.badge && (

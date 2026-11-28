@@ -14,7 +14,7 @@ export function PillarCard({ pillar }: PillarCardProps) {
 
   return (
     <article className="flex h-full flex-col rounded-2xl border bg-white p-2 shadow-pillar">
-      <div className={cn('pillar-visual flex flex-col items-center gap-2.5 rounded-xl px-4 py-6', styles.visual)}>
+      <div className={cn('pillar-visual flex flex-col items-center gap-2.5 rounded-xl px-4 py-5', styles.visual)}>
         <IconTile icon={icon} size={26} className={cn('size-14 rounded-2xl bg-white shadow-float', styles.icon)} />
         {previews.map((text) => (
           <span
@@ -26,7 +26,7 @@ export function PillarCard({ pillar }: PillarCardProps) {
         ))}
       </div>
 
-      <div className="flex flex-1 flex-col items-start gap-2.5 px-3.5 pb-3.5 pt-5">
+      <div className="flex flex-1 flex-col items-start gap-2 px-3.5 pb-3 pt-4">
         <span
           className={cn(
             'rounded-full px-2.5 py-[5px] text-[11px] font-semibold uppercase tracking-[1.4px]',

@@ -4,8 +4,8 @@ import { Logo } from './Logo'
 
 export function Footer() {
   return (
-    <footer className="bg-navy-900 pb-10 pt-[72px] text-white">
-      <Container className="flex flex-col gap-14">
+    <footer className="bg-navy-900 pb-8 pt-14 text-white">
+      <Container className="flex flex-col gap-10">
         <div className="flex items-start justify-between">
           <div className="flex w-[300px] flex-col gap-4">
             <Logo tone="dark" />

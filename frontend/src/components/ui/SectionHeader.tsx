@@ -38,7 +38,7 @@ export function SectionHeader({
   const styles = TONES[tone]
 
   return (
-    <div className={cn('flex flex-col gap-4', ALIGN[align], className)}>
+    <div className={cn('flex flex-col gap-3', ALIGN[align], className)}>
       {badge && <Badge tone={styles.badge}>{badge}</Badge>}
       <h2
         className={cn(

@@ -10,9 +10,9 @@ export function OfflinePaymentsSection() {
     <Section
       id={id}
       className="gradient-offline bg-navy-900"
-      containerClassName="flex items-center justify-between py-28"
+      containerClassName="flex items-center justify-between py-20"
     >
-      <div className="flex w-[560px] flex-col items-start gap-6">
+      <div className="flex w-[560px] flex-col items-start gap-5">
         <SectionHeader
           align="left"
           tone="dark"

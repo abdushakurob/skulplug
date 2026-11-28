@@ -32,7 +32,7 @@ export function PaymentStatusCard({ card, className }: PaymentStatusCardProps) {
   return (
     <div
       className={cn(
-        'flex w-[500px] shrink-0 flex-col gap-5 rounded-[22px] border border-white/10 bg-navy-800 p-7 shadow-panel',
+        'flex w-[500px] shrink-0 flex-col gap-4 rounded-[22px] border border-white/10 bg-navy-800 p-6 shadow-panel',
         className,
       )}
     >
@@ -47,7 +47,7 @@ export function PaymentStatusCard({ card, className }: PaymentStatusCardProps) {
         <p className="font-display text-xl font-bold tracking-[-0.5px] text-white">{merchant.amount}</p>
       </div>
 
-      <dl className="flex flex-col gap-2.5 rounded-[14px] bg-white/5 p-4 text-[13px]">
+      <dl className="flex flex-col gap-2 rounded-[14px] bg-white/5 p-3 text-[13px]">
         {details.map((detail) => (
           <DetailRow key={detail.label} {...detail} />
         ))}
@@ -55,7 +55,7 @@ export function PaymentStatusCard({ card, className }: PaymentStatusCardProps) {
 
       <StatusTimeline steps={timeline} />
 
-      <div className="flex items-start gap-2.5 rounded-xl border border-plug-500/25 bg-plug-500/10 p-3.5">
+      <div className="flex items-start gap-2.5 rounded-xl border border-plug-500/25 bg-plug-500/10 p-3">
         <Info size={18} className="shrink-0 text-plug-on-dark" aria-hidden="true" />
         <p className="text-[13px] leading-[1.5] text-white/[0.85]">{note}</p>
       </div>

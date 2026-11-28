@@ -5,8 +5,8 @@ export function FinalCtaSection() {
   const { title, description, primaryCta, secondaryCta } = FINAL_CTA
 
   return (
-    <Section className="bg-white" containerClassName="pb-[104px] pt-6">
-      <div className="gradient-cta flex flex-col items-center gap-[22px] rounded-[28px] px-16 py-[72px] text-center">
+    <Section className="bg-white" containerClassName="pb-20 pt-4">
+      <div className="gradient-cta flex flex-col items-center gap-4 rounded-[28px] px-16 py-14 text-center">
         <h2 className="max-w-[720px] font-display text-[52px] font-medium leading-[1.1] tracking-[-2px] text-white">
           {title}
         </h2>

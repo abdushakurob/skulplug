@@ -67,6 +67,6 @@ export const TOASTS: ToastItem[] = [
     tone: 'brand',
     title: 'Bill settled',
     description: 'Hostel light bill · 4 of 4 paid',
-    placement: 'left-[300px] top-[640px]',
+    placement: 'left-[300px] top-[560px]',
   },
 ]

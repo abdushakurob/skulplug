@@ -13,7 +13,7 @@ export function CategoriesSection() {
   const { badge, title, cta, items } = CATEGORIES
 
   return (
-    <Section className="bg-surface" containerClassName="py-[104px]">
+    <Section className="bg-surface" containerClassName="py-18">
       <div className="flex items-end justify-between">
         <SectionHeader align="left" badge={badge} title={title} titleClassName="max-w-[560px]" />
         <a
@@ -25,9 +25,9 @@ export function CategoriesSection() {
         </a>
       </div>
 
-      <div className="mt-12 grid grid-cols-4 gap-5">
+      <div className="mt-8 grid grid-cols-4 gap-5">
         {items.map(({ id, tone, icon, title: itemTitle, description }) => (
-          <article key={id} className="flex items-start gap-4 rounded-2xl border bg-white p-5">
+          <article key={id} className="flex items-start gap-3 rounded-2xl border bg-white p-4">
             <IconTile icon={icon} size={24} className={cn('size-[52px] rounded-[14px]', CATEGORY_TONES[tone])} />
             <div className="flex flex-col gap-1">
               <h3 className="font-display text-[17px] font-semibold text-ink">{itemTitle}</h3>

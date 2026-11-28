@@ -6,7 +6,7 @@ export function AudiencesSection() {
   const { id, ...header } = AUDIENCES_HEADER
 
   return (
-    <Section id={id} className="bg-white" containerClassName="pb-[104px] pt-28">
+    <Section id={id} className="bg-white" containerClassName="pb-20 pt-20">
       <SectionHeader
         {...header}
         className="mx-auto"
@@ -14,7 +14,7 @@ export function AudiencesSection() {
         descriptionClassName="max-w-[620px]"
       />
 
-      <div className="mt-14 grid grid-cols-2 items-stretch gap-6">
+      <div className="mt-10 grid grid-cols-2 items-stretch gap-6">
         {AUDIENCES.map((audience) => (
           <AudienceCard key={audience.id} audience={audience} />
         ))}

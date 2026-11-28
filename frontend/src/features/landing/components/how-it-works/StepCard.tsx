@@ -8,7 +8,7 @@ interface StepCardProps extends Omit<HowItWorksStepData, 'id'> {
 
 export function StepCard({ number, icon, title, description, highlight = false }: StepCardProps) {
   return (
-    <article className="flex flex-col gap-3.5 rounded-2xl border bg-white/[0.85] px-6 pb-7 pt-6">
+    <article className="flex flex-col gap-3 rounded-2xl border bg-white/[0.85] px-6 pb-5 pt-5">
       <div className="flex items-center justify-between">
         <IconTile
           icon={icon}

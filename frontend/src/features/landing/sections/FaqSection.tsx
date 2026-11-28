@@ -9,7 +9,7 @@ export function FaqSection() {
   const [openId, setOpenId] = useState<string | null>(items[0]?.id ?? null)
 
   return (
-    <Section id={id} className="bg-white" containerClassName="flex items-start justify-between gap-20 py-[104px]">
+    <Section id={id} className="bg-white" containerClassName="flex items-start justify-between gap-14 py-18">
       <SectionHeader
         align="left"
         badge={badge}
@@ -18,7 +18,7 @@ export function FaqSection() {
         className="w-[440px] shrink-0"
       />
 
-      <div className="flex flex-1 flex-col gap-3">
+      <div className="flex flex-1 flex-col gap-2">
         {items.map((item) => {
           const isOpen = openId === item.id
 
@@ -26,7 +26,7 @@ export function FaqSection() {
             <div
               key={item.id}
               className={cn(
-                'rounded-2xl border px-6 py-[22px] transition-colors',
+                'rounded-2xl border px-5 py-4 transition-colors',
                 isOpen ? 'border-plug-100 bg-[#fff8f5]' : 'border-border bg-white',
               )}
             >
@@ -47,7 +47,7 @@ export function FaqSection() {
                 </span>
               </button>
 
-              {isOpen && <p className="mt-3 text-base leading-[1.6] text-muted">{item.answer}</p>}
+              {isOpen && <p className="mt-2 text-base leading-[1.6] text-muted">{item.answer}</p>}
             </div>
           )
         })}

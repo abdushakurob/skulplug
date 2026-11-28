@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check, Clock, Users, Wallet } from 'lucide-react'
+import { Check, Clock, Loader2, Users } from 'lucide-react'
 import { Button } from '@/components/ui'
 import { AuthLayout } from '@/features/auth/AuthLayout'
+import { signInWithEmail, signInWithGoogle } from '@/lib/useAuth'
 
 const SYNC_ITEMS = [
   {
@@ -42,10 +43,30 @@ export default function SignInPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [keepSignedIn, setKeepSignedIn] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    navigate('/onboarding')
+    setError(null)
+    setLoading(true)
+    const { error: authError } = await signInWithEmail(email, password)
+    setLoading(false)
+    if (authError) {
+      setError(authError.message)
+      return
+    }
+    navigate('/onboarding', { replace: true })
+  }
+
+  const handleGoogle = async () => {
+    setError(null)
+    setGoogleLoading(true)
+    const { error: authError } = await signInWithGoogle()
+    setGoogleLoading(false)
+    if (authError) setError(authError.message)
+    // Supabase redirects automatically on success
   }
 
   return (
@@ -80,13 +101,31 @@ export default function SignInPage() {
       }
     >
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {/* Error banner */}
+        {error && (
+          <div className="rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {/* Google */}
         <button
           type="button"
-          onClick={() => navigate('/onboarding')}
-          className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-border-strong bg-white text-[15px] font-semibold text-ink transition-colors hover:bg-surface"
+          onClick={handleGoogle}
+          disabled={googleLoading || loading}
+          className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-border-strong bg-white text-[15px] font-semibold text-ink transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <Wallet size={20} className="text-plug-600" aria-hidden="true" />
-          Connect a Solana wallet
+          {googleLoading ? (
+            <Loader2 size={20} className="animate-spin text-plug-600" />
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M19.6 10.23c0-.68-.06-1.36-.18-2H10v3.79h5.4a4.6 4.6 0 0 1-2 3.02v2.5h3.24c1.9-1.74 3-4.31 3-7.31z" fill="#4285F4"/>
+              <path d="M10 20c2.7 0 4.96-.9 6.62-2.44l-3.24-2.5c-.9.6-2.04.96-3.38.96-2.6 0-4.8-1.75-5.58-4.1H1.08v2.58A10 10 0 0 0 10 20z" fill="#34A853"/>
+              <path d="M4.42 11.92A5.98 5.98 0 0 1 4.1 10c0-.67.12-1.32.32-1.92V5.5H1.08A10 10 0 0 0 0 10c0 1.6.38 3.12 1.08 4.5l3.34-2.58z" fill="#FBBC05"/>
+              <path d="M10 3.96c1.47 0 2.78.5 3.82 1.5l2.86-2.86C14.95.9 12.7 0 10 0A10 10 0 0 0 1.08 5.5l3.34 2.58C5.2 5.71 7.4 3.96 10 3.96z" fill="#EA4335"/>
+            </svg>
+          )}
+          {googleLoading ? 'Redirecting…' : 'Sign in with Google'}
         </button>
 
         <div className="flex items-center gap-3">
@@ -137,13 +176,19 @@ export default function SignInPage() {
             <span className="text-sm text-body">Keep me signed in</span>
           </label>
 
-          <a href="#" className="text-sm font-semibold text-plug-700 hover:text-plug-800">
+          <Link to="/forgot-password" className="text-sm font-semibold text-plug-700 hover:text-plug-800">
             Forgot password?
-          </a>
+          </Link>
         </div>
 
-        <Button type="submit" className="w-full">
-          Sign in
+        <Button type="submit" className="w-full" disabled={loading || googleLoading}>
+          {loading ? (
+            <span className="flex items-center justify-center gap-2">
+              <Loader2 size={16} className="animate-spin" /> Signing in…
+            </span>
+          ) : (
+            'Sign in'
+          )}
         </Button>
 
         <p className="flex items-center justify-center gap-1.5 text-sm text-muted">

@@ -7,7 +7,7 @@ interface OfflineStepListProps {
 
 export function OfflineStepList({ steps }: OfflineStepListProps) {
   return (
-    <ul className="flex flex-col gap-[18px] pt-2">
+    <ul className="flex flex-col gap-4 pt-1">
       {steps.map(({ id, icon, title, description }) => (
         <li key={id} className="flex items-start gap-4">
           <IconTile

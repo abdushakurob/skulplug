@@ -6,7 +6,7 @@ export function HeroCopy() {
   const { badge, title, description, primaryCta, secondaryCta, proof } = HERO
 
   return (
-    <div className="flex w-[620px] flex-col items-start gap-[26px]">
+    <div className="flex w-[620px] flex-col items-start gap-5">
       <Badge>{badge}</Badge>
 
       <h1 className="font-display text-[62px] font-semibold leading-[1.06] tracking-[-2.5px] text-ink">

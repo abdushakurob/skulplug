@@ -38,14 +38,14 @@ export function AudienceCard({ audience }: AudienceCardProps) {
   const styles = TONES[tone]
 
   return (
-    <article className={cn('flex flex-col items-start gap-[22px] rounded-[22px] p-10', styles.root)}>
+    <article className={cn('flex flex-col items-start gap-4 rounded-[22px] p-8', styles.root)}>
       <Badge tone={styles.badge}>{badge}</Badge>
 
       <h3 className={cn('max-w-[480px] font-display text-[30px] font-semibold leading-[1.2] tracking-[-1px]', styles.title)}>
         {title}
       </h3>
 
-      <ul className="flex flex-col gap-3.5">
+      <ul className="flex flex-col gap-2.5">
         {bullets.map((text) => (
           <li key={text} className="flex items-center gap-3">
             <IconTile icon={Check} size={13} strokeWidth={3} className={cn('size-6 rounded-full', styles.check)} />
@@ -57,7 +57,7 @@ export function AudienceCard({ audience }: AudienceCardProps) {
       {stats && (
         <dl className="flex gap-3 whitespace-nowrap">
           {stats.map(({ label, value }) => (
-            <div key={label} className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.07] px-3.5 py-3">
+            <div key={label} className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/[0.07] px-3.5 py-2.5">
               <dt className="text-xs text-white/60">{label}</dt>
               <dd className="font-display text-[17px] font-bold text-white">{value}</dd>
             </div>

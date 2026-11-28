@@ -14,9 +14,9 @@ import {
 
 export default function LandingPage() {
   return (
-    <>
+    <div className="min-h-screen gradient-hero">
       <Navbar />
-      <main>
+      <main className="pt-[88px]">
         <HeroSection />
         <TrustStripSection />
         <PillarsSection />
@@ -28,6 +28,6 @@ export default function LandingPage() {
         <FinalCtaSection />
       </main>
       <Footer />
-    </>
+    </div>
   )
 }
