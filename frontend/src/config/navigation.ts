@@ -19,6 +19,6 @@ export const NAV_LINKS: NavLink[] = [
 ]
 
 export const NAV_ACTIONS: { signIn: NavLink; cta: NavLink } = {
-  signIn: { label: 'Sign in', href: '#' },
-  cta: { label: 'Get started', href: '#' },
+  signIn: { label: 'Sign in', href: '/signin' },
+  cta: { label: 'Get started', href: '/signup' },
 }

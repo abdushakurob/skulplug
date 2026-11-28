@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { NAV_ACTIONS, NAV_LINKS } from '@/config/navigation'
 import { Button, Container } from '@/components/ui'
 import { Logo } from './Logo'
@@ -17,9 +18,9 @@ export function Navbar() {
         </nav>
 
         <div className="flex items-center gap-5.5">
-          <a href={NAV_ACTIONS.signIn.href} className="text-[15px] font-medium text-ink">
+          <Link to={NAV_ACTIONS.signIn.href} className="text-[15px] font-medium text-ink transition-colors hover:text-plug-700">
             {NAV_ACTIONS.signIn.label}
-          </a>
+          </Link>
           <Button size="sm" href={NAV_ACTIONS.cta.href}>
             {NAV_ACTIONS.cta.label}
           </Button>

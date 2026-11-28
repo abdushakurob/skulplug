@@ -15,6 +15,14 @@ dist-ssr
 .env.*
 !.env.example
 
+smart contract/target/
+smart contract/.anchor/
+smart contract/test-ledger/
+smart contract/node_modules/
+smart contract/.env
+smart contract/*.json
+!smart contract/package.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -1,4 +1,5 @@
 import type { ComponentPropsWithoutRef } from 'react'
+import { Link } from 'react-router-dom'
 import { cn } from '@/lib/cn'
 
 type ButtonVariant = 'primary' | 'secondary' | 'outlineInverse'
@@ -15,7 +16,7 @@ type ButtonAsButton = ButtonOwnProps & ComponentPropsWithoutRef<'button'> & { hr
 export type ButtonProps = ButtonAsLink | ButtonAsButton
 
 const BASE =
-  'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-plug-200'
+  'inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-plug-200'
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-plug-600 text-white shadow-button hover:bg-plug-700 active:bg-plug-800',
@@ -28,12 +29,16 @@ const SIZES: Record<ButtonSize, string> = {
   sm: 'h-[42px] px-5 text-sm',
 }
 
-/** Renders an <a> when `href` is passed, otherwise a <button>. */
+/** Renders a Router Link for app routes, <a> for hashes/external URLs, or <button>. */
 export function Button({ variant = 'primary', size = 'md', className, ...props }: ButtonProps) {
   const classes = cn(BASE, SIZES[size], VARIANTS[variant], className)
 
   if (props.href !== undefined) {
-    return <a className={classes} {...props} />
+    const { href, ...rest } = props
+    if (href.startsWith('/') && !href.startsWith('//')) {
+      return <Link to={href} className={classes} {...rest} />
+    }
+    return <a href={href} className={classes} {...rest} />
   }
 
   return <button type="button" className={classes} {...props} />

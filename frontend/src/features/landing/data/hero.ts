@@ -7,6 +7,6 @@ export const HERO: HeroContent = {
   description:
     'SkulPlug is the student marketplace for textbooks, dorm gear, gadgets, and campus gigs. Pay in SOL or USDC, split bills with friends, and keep every deal safe with escrow.',
   primaryCta: { label: 'Explore the marketplace', href: `#${SECTION_IDS.pillars}` },
-  secondaryCta: { label: 'List an item', href: '#' },
+  secondaryCta: { label: 'List an item', href: '/signup' },
   proof: ['Low fees on Solana', 'Escrow-protected deals', 'Built for weak Wi-Fi'],
 }

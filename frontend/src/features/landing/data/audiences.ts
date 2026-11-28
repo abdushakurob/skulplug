@@ -21,7 +21,7 @@ export const AUDIENCES: AudienceData[] = [
       'Split hostel bills and group dinners fairly',
       'Explore freely before you fund your wallet',
     ],
-    cta: { label: 'Join as a student', href: '#' },
+    cta: { label: 'Join as a student', href: '/signup' },
   },
   {
     id: 'businesses',
@@ -39,6 +39,6 @@ export const AUDIENCES: AudienceData[] = [
       { label: 'Transactions', value: '18' },
       { label: 'Pending offline', value: '2' },
     ],
-    cta: { label: 'Register your business', href: '#' },
+    cta: { label: 'Register your business', href: '/signup' },
   },
 ]

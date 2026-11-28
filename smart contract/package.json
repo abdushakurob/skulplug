@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "test:devnet": "node tests/devnet.cjs"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "0.32.1",
+    "@solana/spl-token": "0.4.14"
+  }
+}
