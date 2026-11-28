@@ -1,0 +1,25 @@
+.skulplug-dashboard {
+  font-family: var(--font-sans);
+}
+
+.skulplug-hero-surface {
+  background:
+    radial-gradient(58% 95% at 88% 12%, rgb(242 90 46 / 0.22) 0%, transparent 64%),
+    radial-gradient(55% 85% at 15% 100%, rgb(37 78 176 / 0.35) 0%, transparent 68%),
+    linear-gradient(122deg, #071945 0%, #0e2560 56%, #173477 100%);
+}
+
+.skulplug-campus-card-front {
+  background:
+    repeating-radial-gradient(
+      circle at 108% 115%,
+      transparent 0 13px,
+      rgb(255 255 255 / 0.28) 14px 15px
+    ),
+    linear-gradient(135deg, #ffa67d 0%, #ff956b 100%);
+  box-shadow: 0 14px 28px rgb(6 20 56 / 0.35);
+}
+
+.skulplug-campus-card-back {
+  background: linear-gradient(145deg, #95aef0 0%, #7894df 100%);
+}
