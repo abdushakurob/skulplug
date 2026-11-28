@@ -1,5 +1,5 @@
 # Skulplug
 
-Skulplug is a Solana student marketplace smart contract project.
+Solana settlement primitives for a student marketplace. The Anchor program lives in [smart contract](smart%20contract/README.md).
 
-The contract is in planning. This repository will hold its source code and documentation as development progresses.
+The program is under development and has not been deployed or audited.
