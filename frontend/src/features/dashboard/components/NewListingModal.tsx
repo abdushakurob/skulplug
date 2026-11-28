@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { X } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 import { useDashboard } from '../store'
 import type { CampusLocation, ListingCategory } from '../types'
-import { formatNgnFromUsdc } from '../utils'
+import { formatSolWithUnit } from '../utils'
 
 const CATEGORIES: ListingCategory[] = [
   'Textbooks',
@@ -14,12 +14,7 @@ const CATEGORIES: ListingCategory[] = [
 
 const CAMPUSES: CampusLocation[] = ['Gidan Kwano', 'Bosso']
 
-interface NewListingModalProps {
-  open: boolean
-  onClose: () => void
-}
-
-export function NewListingModal({ open, onClose }: NewListingModalProps) {
+export function NewListingModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (!open) return
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -54,38 +49,52 @@ function NewListingForm({ onClose }: { onClose: () => void }) {
   const [campus, setCampus] = useState<CampusLocation>(profile.campus)
   const [price, setPrice] = useState('')
   const [description, setDescription] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
   const parsedPrice = Number.parseFloat(price)
-  const hasValidPrice = Number.isFinite(parsedPrice) && parsedPrice >= 0.1
+  const hasValidPrice = Number.isFinite(parsedPrice) && parsedPrice > 0
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (submitting) return
+
     const trimmedTitle = title.trim()
     if (!trimmedTitle) {
       setError('Please enter a title for your item or service.')
       return
     }
-    if (!Number.isFinite(parsedPrice) || parsedPrice < 0.1) {
-      setError('Enter a valid price of at least 0.10 USDC.')
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      setError('Enter a valid price greater than 0 SOL.')
       return
     }
 
-    publishListing({
-      title: trimmedTitle,
-      category,
-      campus,
-      priceUsdc: Number(parsedPrice.toFixed(2)),
-      description: description.trim(),
-    })
-
-    setTitle('')
-    setCategory('Textbooks')
-    setCampus(profile.campus)
-    setPrice('')
-    setDescription('')
     setError('')
-    onClose()
+    setSubmitting(true)
+    try {
+      const ok = await publishListing({
+        title: trimmedTitle,
+        category,
+        campus,
+        priceSol: Number(parsedPrice.toFixed(4)),
+        description: description.trim(),
+      })
+
+      if (!ok) {
+        setError('Unable to publish listing right now. Please sign in and try again.')
+        return
+      }
+
+      setTitle('')
+      setCategory('Textbooks')
+      setCampus(profile.campus)
+      setPrice('')
+      setDescription('')
+      setError('')
+      onClose()
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -100,14 +109,15 @@ function NewListingForm({ onClose }: { onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
+          disabled={submitting}
           aria-label="Close modal"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plug-600"
+          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink disabled:opacity-50"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4">
         <div>
           <label
             htmlFor="listing-title"
@@ -179,27 +189,27 @@ function NewListingForm({ onClose }: { onClose: () => void }) {
             htmlFor="listing-price"
             className="mb-1.5 block text-[13px] font-semibold text-body"
           >
-            Price (USDC)
+            Price in SOL
           </label>
           <input
             id="listing-price"
             type="number"
             inputMode="decimal"
-            step="0.1"
-            min="0.1"
+            step="0.001"
+            min="0.001"
             required
             value={price}
             onChange={(e) => {
               setPrice(e.target.value)
               if (error) setError('')
             }}
-            placeholder="e.g., 5.00"
+            placeholder="e.g., 0.15"
             className="h-11 w-full rounded-xl border border-border-strong bg-white px-3.5 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-plug-600 focus:outline-none focus:ring-3 focus:ring-plug-600/15"
           />
           <p className="mt-1.5 text-xs text-muted">
             {hasValidPrice
-              ? `≈ ${formatNgnFromUsdc(parsedPrice)} equivalent • Protected by Solana escrow`
-              : '≈ ₦0 equivalent • Enter price in USDC'}
+              ? `${formatSolWithUnit(parsedPrice)} • Protected by Solana Devnet escrow`
+              : 'Enter listing price in SOL (Solana Devnet)'}
           </p>
         </div>
 
@@ -213,10 +223,10 @@ function NewListingForm({ onClose }: { onClose: () => void }) {
           </label>
           <textarea
             id="listing-description"
-            rows={2}
+            rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Condition, pickup spot on campus, or service details..."
+            placeholder="Condition, campus meetup spot, or service details..."
             className="w-full resize-none rounded-xl border border-border-strong bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-muted/70 transition-colors focus:border-plug-600 focus:outline-none focus:ring-3 focus:ring-plug-600/15"
           />
         </div>
@@ -231,15 +241,18 @@ function NewListingForm({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="h-10 rounded-full border border-border-strong bg-white px-5 text-sm font-semibold text-body transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plug-600"
+            disabled={submitting}
+            className="h-10 cursor-pointer rounded-full border border-border-strong bg-white px-5 text-sm font-semibold text-body transition-colors hover:bg-surface disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="h-10 rounded-full bg-plug-600 px-5 text-sm font-semibold text-white shadow-button transition-colors hover:bg-plug-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plug-600"
+            disabled={submitting}
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full bg-plug-600 px-5 text-sm font-semibold text-white shadow-button transition-colors hover:bg-plug-700 disabled:opacity-60"
           >
-            Publish Listing
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {submitting ? 'Publishing...' : 'Publish Listing'}
           </button>
         </div>
       </form>

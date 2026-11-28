@@ -1,87 +1,31 @@
 import { useState } from 'react'
 import {
-  ArrowDownLeft,
+  Activity,
   ArrowUpRight,
   Check,
+  CheckCircle2,
   Copy,
-  Info,
   Layers,
-  Link2,
-  Loader2,
-  ShieldCheck,
-  Split,
-  Store,
-  WifiOff,
+  QrCode,
+  Radio,
+  XCircle,
 } from 'lucide-react'
 import { commerceProgramId } from '@/lib/solana'
 import { useWallet } from '@/lib/wallet'
 import { useDashboard } from '../store'
-import type { ActivityItem } from '../types'
-import { explorerAddressUrl, explorerTxUrl, formatUsdc, shortenAddress } from '../utils'
+import { explorerAddressUrl, explorerTxUrl, formatRelativeDate, shortenAddress } from '../utils'
 
 interface RightRailProps {
   onOpenWalletModal: () => void
+  onOpenRelay: () => void
 }
 
-function getActivityVisual(item: ActivityItem) {
-  switch (item.type) {
-    case 'received':
-      return {
-        bg: 'bg-emerald-50 text-emerald-600',
-        Icon: ArrowDownLeft,
-      }
-    case 'split':
-      return {
-        bg: item.amountUsdc >= 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-[#fff2ec] text-plug-600',
-        Icon: Split,
-      }
-    case 'business':
-      return {
-        bg: 'bg-emerald-50 text-emerald-600',
-        Icon: Store,
-      }
-    case 'escrow':
-      return {
-        bg: 'bg-[#fff2ec] text-plug-600',
-        Icon: ShieldCheck,
-      }
-    case 'offline':
-      return {
-        bg: 'bg-amber-50 text-amber-600',
-        Icon: WifiOff,
-      }
-    case 'onchain':
-      return {
-        bg: 'bg-indigo-50 text-indigo-600',
-        Icon: Link2,
-      }
-    case 'sent':
-    default:
-      return {
-        bg: 'bg-rose-50 text-rose-600',
-        Icon: ArrowUpRight,
-      }
-  }
-}
-
-export function RightRail({ onOpenWalletModal }: RightRailProps) {
-  const {
-    offlineQueue,
-    pendingOfflineCount,
-    isOfflineSimulated,
-    settleAllOffline,
-    activities,
-    setActiveTab,
-    pushToast,
-  } = useDashboard()
+export function RightRail({ onOpenWalletModal, onOpenRelay }: RightRailProps) {
+  const { pendingOfflineCount, pushToast } = useDashboard()
   const wallet = useWallet()
 
   const [copiedAddress, setCopiedAddress] = useState(false)
-  const [airdropping, setAirdropping] = useState(false)
-
-  const queuedItems = offlineQueue.filter((q) => q.status === 'queued').slice(0, 3)
-  const recentActivities = activities.slice(0, 5)
-  const recentOnChainTxs = wallet.signatures.slice(0, 2)
+  const recentTxs = wallet.signatures.slice(0, 5)
 
   const handleCopyWallet = async () => {
     if (!wallet.address) return
@@ -95,189 +39,133 @@ export function RightRail({ onOpenWalletModal }: RightRailProps) {
     }
   }
 
-  const handleRequestAirdrop = async () => {
-    if (airdropping) return
-    setAirdropping(true)
-    try {
-      const res = await wallet.requestDevnetAirdrop(1)
-      pushToast(
-        res.ok ? 'Devnet airdrop received!' : 'Airdrop unavailable',
-        res.message,
-        res.ok ? 'success' : 'error',
-      )
-    } finally {
-      setAirdropping(false)
-    }
-  }
-
   return (
     <aside className="flex flex-col gap-5">
-      {/* 1. Offline Pay Queue (Dark Navy Card) */}
-      <section className="rounded-[22px] bg-[#0b1936] text-white p-5 border border-white/5 shadow-float">
+      {/* 1. Recent On-Chain Activity (White Card) */}
+      <section className="rounded-[22px] border border-border bg-white p-5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <WifiOff className="size-4 text-plug-on-dark shrink-0" />
-            <h2 className="font-display text-[15px] font-bold text-white truncate">
-              Offline Pay Queue
+            <span className="size-7 rounded-lg bg-[#eef2fb] text-[#234489] flex items-center justify-center shrink-0">
+              <Activity className="size-4" />
+            </span>
+            <h2 className="font-display text-[15px] font-bold text-ink truncate">
+              Recent On-Chain Activity
             </h2>
           </div>
 
-          {pendingOfflineCount > 0 ? (
-            <span className="bg-amber-400/15 text-amber-300 border border-amber-300/20 text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0">
-              Pending settlement
-            </span>
-          ) : (
-            <span className="bg-emerald-400/15 text-emerald-300 border border-emerald-300/20 text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0">
-              All settled
-            </span>
+          {wallet.connected && (
+            <a
+              href={explorerAddressUrl(wallet.address)}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-semibold text-plug-600 hover:underline inline-flex items-center gap-0.5 shrink-0"
+            >
+              <span>Explorer</span>
+              <ArrowUpRight className="size-3" />
+            </a>
           )}
         </div>
 
-        {queuedItems.length > 0 ? (
-          <div className="mt-4 flex flex-col gap-2.5">
-            {queuedItems.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white/[0.06] border border-white/10 rounded-2xl p-3.5 flex items-center justify-between gap-3"
+        <div className="mt-4">
+          {!wallet.connected ? (
+            <div className="rounded-2xl bg-surface border border-border/80 p-4 text-center">
+              <p className="text-xs text-muted leading-relaxed">
+                Connect your Solana Devnet wallet to inspect live confirmed transactions.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenWalletModal}
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-plug-600 hover:text-plug-700 cursor-pointer"
               >
-                <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-white truncate">{item.merchant}</p>
-                  <p className="text-[11px] text-white/65 truncate mt-0.5">
-                    {item.location} • {item.method}
-                  </p>
-                </div>
+                <span>Connect wallet</span>
+                <ArrowUpRight className="size-3.5" />
+              </button>
+            </div>
+          ) : recentTxs.length === 0 ? (
+            <div className="rounded-2xl bg-surface border border-border/80 p-4 text-center">
+              <p className="text-xs text-muted leading-relaxed">
+                No Solana Devnet transactions recorded for this address yet.
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {recentTxs.map((tx) => {
+                const failed = Boolean(tx.err)
+                const timestamp = tx.blockTime
+                  ? formatRelativeDate(new Date(tx.blockTime * 1000).toISOString())
+                  : `Slot #${tx.slot.toLocaleString()}`
 
-                <div className="text-right shrink-0">
-                  <p className="text-[13px] font-bold text-white tabular-nums">
-                    {formatUsdc(item.amountUsdc)}
-                  </p>
-                  <p className="text-[11px] font-semibold text-amber-300 mt-0.5">Queued</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-4 bg-white/[0.05] border border-white/10 rounded-2xl p-3.5 text-xs text-white/70">
-            No pending offline QR receipts. Your Offline Reserve is ready for campus spots with weak
-            signal.
-          </div>
-        )}
+                return (
+                  <a
+                    key={tx.signature}
+                    href={explorerTxUrl(tx.signature)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-surface/60 hover:bg-[#eef2fb]/70 hover:border-[#cbd5e1] px-3 py-2.5 transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`size-8 rounded-full flex items-center justify-center shrink-0 ${
+                          failed
+                            ? 'bg-rose-50 text-rose-600'
+                            : 'bg-emerald-50 text-emerald-600'
+                        }`}
+                      >
+                        {failed ? (
+                          <XCircle className="size-4" />
+                        ) : (
+                          <CheckCircle2 className="size-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-mono text-xs font-semibold text-ink truncate">
+                          {shortenAddress(tx.signature, 6)}
+                        </p>
+                        <p className="text-[11px] text-muted truncate">
+                          {failed ? 'Failed' : 'Confirmed'} • {timestamp}
+                        </p>
+                      </div>
+                    </div>
 
-        {pendingOfflineCount > 0 && (
-          <button
-            type="button"
-            onClick={settleAllOffline}
-            disabled={isOfflineSimulated}
-            className="w-full mt-3 rounded-xl bg-plug-600 hover:bg-plug-500 disabled:bg-white/15 disabled:text-white/55 text-white text-xs font-semibold py-2.5 px-3 transition-colors cursor-pointer disabled:cursor-not-allowed"
-          >
-            {isOfflineSimulated
-              ? 'Offline mode active — reconnect to settle'
-              : 'Settle queue now'}
-          </button>
-        )}
-
-        <div className="mt-3.5 flex items-start gap-2 text-[11.5px] leading-relaxed text-white/60">
-          <Info className="size-3.5 shrink-0 mt-0.5 text-white/55" />
-          <p>
-            Will settle automatically on Solana once online. Reserved funds are locked from your
-            Offline Reserve.
-          </p>
+                    <ArrowUpRight className="size-4 text-muted group-hover:text-ink shrink-0 transition-colors" />
+                  </a>
+                )
+              })}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* 2. Recent Activity (White Card) */}
-      <section className="rounded-[22px] bg-white border border-border p-5">
+      {/* 2. Offline Relay (Dark Navy Card) */}
+      <section className="rounded-[22px] bg-[#0b1936] text-white p-5 border border-white/5 shadow-float">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-[15px] font-bold text-ink">Recent Activity</h2>
-          <button
-            type="button"
-            onClick={() => setActiveTab('escrow')}
-            className="text-xs font-semibold text-plug-600 hover:underline cursor-pointer"
-          >
-            See all
-          </button>
-        </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <Radio className="size-4 text-plug-on-dark shrink-0" />
+            <h2 className="font-display text-[15px] font-bold text-white truncate">
+              Offline Relay
+            </h2>
+          </div>
 
-        <div className="mt-4 flex flex-col gap-3">
-          {recentActivities.length === 0 ? (
-            <p className="text-xs text-muted py-3 text-center">No recent campus activity yet.</p>
-          ) : (
-            recentActivities.map((item) => {
-              const { bg, Icon } = getActivityVisual(item)
-              const isPositive = item.amountUsdc > 0
-              const isOnChainZero = item.type === 'onchain' && item.amountUsdc === 0
-
-              return (
-                <div key={item.id} className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`size-9 rounded-full flex items-center justify-center shrink-0 ${bg}`}
-                    >
-                      <Icon className="size-4" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-ink truncate">{item.title}</p>
-                      <p className="text-[11px] text-muted truncate">{item.timestamp}</p>
-                    </div>
-                  </div>
-
-                  <div className="text-right shrink-0">
-                    {isOnChainZero ? (
-                      item.txSignature ? (
-                        <a
-                          href={explorerTxUrl(item.txSignature)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-0.5"
-                        >
-                          <span>On-chain</span>
-                          <ArrowUpRight className="size-3" />
-                        </a>
-                      ) : (
-                        <span className="text-xs font-semibold text-indigo-600">On-chain</span>
-                      )
-                    ) : (
-                      <span
-                        className={`text-[13px] font-bold tabular-nums ${
-                          isPositive ? 'text-emerald-600' : 'text-ink'
-                        }`}
-                      >
-                        {formatUsdc(item.amountUsdc, true)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            })
+          {pendingOfflineCount > 0 && (
+            <span className="bg-amber-400/15 text-amber-300 border border-amber-300/20 text-[11px] font-semibold px-2.5 py-0.5 rounded-full shrink-0 tabular-nums">
+              {pendingOfflineCount} pending
+            </span>
           )}
         </div>
 
-        {recentOnChainTxs.length > 0 && (
-          <div className="mt-4 pt-3.5 border-t border-border/80">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
-              Latest on-chain Devnet txs
-            </p>
-            <div className="mt-2 flex flex-col gap-1.5">
-              {recentOnChainTxs.map((tx) => (
-                <a
-                  key={tx.signature}
-                  href={explorerTxUrl(tx.signature)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between gap-2 rounded-xl bg-surface hover:bg-[#eef2fb] px-3 py-2 text-xs transition-colors"
-                >
-                  <span className="font-mono text-ink/90 truncate">
-                    {shortenAddress(tx.signature, 6)}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 shrink-0">
-                    <span>{tx.err ? 'Failed' : 'Confirmed'}</span>
-                    <ArrowUpRight className="size-3" />
-                  </span>
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
+        <p className="mt-3 text-xs leading-relaxed text-white/75">
+          Signed offline transactions don&apos;t wait for you to come online — any nearby online
+          device can scan your QR and broadcast it straight to Solana Devnet.
+        </p>
+
+        <button
+          type="button"
+          onClick={onOpenRelay}
+          className="mt-4 w-full rounded-xl bg-plug-600 hover:bg-plug-500 text-white text-xs font-semibold py-2.5 px-3 inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+        >
+          <QrCode className="size-4 shrink-0" />
+          <span>Open Relay Scanner</span>
+        </button>
       </section>
 
       {/* 3. Network Details (White Card) */}
@@ -300,7 +188,7 @@ export function RightRail({ onOpenWalletModal }: RightRailProps) {
 
           <div className="flex items-center justify-between gap-3">
             <dt className="text-muted">Currency</dt>
-            <dd className="font-semibold text-ink">Test SOL &amp; USDC</dd>
+            <dd className="font-semibold text-ink">Test SOL / USDC-DEV</dd>
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -326,31 +214,19 @@ export function RightRail({ onOpenWalletModal }: RightRailProps) {
                   onClick={onOpenWalletModal}
                   className="font-semibold text-plug-600 hover:underline cursor-pointer"
                 >
-                  Not connected
+                  Connect
                 </button>
               )}
             </dd>
           </div>
         </dl>
 
-        {wallet.connected && (
-          <button
-            type="button"
-            onClick={() => void handleRequestAirdrop()}
-            disabled={airdropping}
-            className="mt-4 w-full rounded-xl border border-border bg-surface hover:bg-[#fff2ec] hover:border-plug-200 text-ink hover:text-plug-700 text-xs font-semibold py-2.5 px-3 inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
-          >
-            {airdropping && <Loader2 className="size-3.5 animate-spin text-plug-600" />}
-            <span>{airdropping ? 'Requesting Devnet SOL...' : 'Request 1 Test SOL Airdrop'}</span>
-          </button>
-        )}
-
         <div className="mt-4 pt-3.5 border-t border-border/80">
           <a
             href={explorerAddressUrl(commerceProgramId)}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-plug-700 hover:text-plug-600 transition-colors"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-plug-700 hover:text-plug-600 transition-colors"
           >
             <span>View campus contract</span>
             <ArrowUpRight className="size-3.5" />

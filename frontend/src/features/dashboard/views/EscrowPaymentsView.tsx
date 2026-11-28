@@ -13,21 +13,20 @@ import {
 import { useWallet } from '@/lib/wallet'
 import { useDashboard } from '../store'
 import type { CampusLocation } from '../types'
-import { explorerTxUrl, formatNgnFromUsdc, formatUsdc } from '../utils'
+import { explorerTxUrl, formatRelativeDate, formatSolWithUnit } from '../utils'
 
 const STEP_LABELS = ['1. Listed', '2. Agreed', '3. In Escrow', '4. Meet & Release']
 
 export function EscrowPaymentsView({
   onOpenSend,
-  onOpenRequest,
+  onOpenReceive,
 }: {
   onOpenSend: () => void
-  onOpenRequest: () => void
+  onOpenReceive: () => void
 }) {
   const wallet = useWallet()
   const {
     escrows,
-    activities,
     confirmEscrowPickup,
     cancelEscrow,
     disputeEscrow,
@@ -38,23 +37,40 @@ export function EscrowPaymentsView({
   const [showCreate, setShowCreate] = useState(false)
   const [title, setTitle] = useState('')
   const [sellerHandle, setSellerHandle] = useState('')
+  const [sellerWallet, setSellerWallet] = useState('')
   const [amount, setAmount] = useState('')
   const [campus, setCampus] = useState<CampusLocation>('Gidan Kwano')
+  const [submitting, setSubmitting] = useState(false)
 
   const activeEscrows = escrows.filter((e) => e.status === 'active')
   const pastEscrows = escrows.filter((e) => e.status !== 'active')
-  const lockedTotal = activeEscrows.reduce((sum, e) => sum + e.amountUsdc, 0)
+  const releasedEscrows = pastEscrows.filter((e) => e.status === 'released')
+  const lockedTotal = activeEscrows.reduce((sum, e) => sum + e.amountSol, 0)
 
-  const handleCreate = (e: FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     const num = Number.parseFloat(amount)
     if (!title.trim() || !sellerHandle.trim() || Number.isNaN(num) || num <= 0) return
-    if (createCustomEscrow({ title, sellerHandle, amountUsdc: num, campus })) {
-      setTitle('')
-      setSellerHandle('')
-      setAmount('')
-      setShowCreate(false)
-      setSubTab('active')
+
+    setSubmitting(true)
+    try {
+      const ok = await createCustomEscrow({
+        title: title.trim(),
+        sellerHandle: sellerHandle.trim(),
+        sellerWallet: sellerWallet.trim(),
+        amountSol: num,
+        campus,
+      })
+      if (ok) {
+        setTitle('')
+        setSellerHandle('')
+        setSellerWallet('')
+        setAmount('')
+        setShowCreate(false)
+        setSubTab('active')
+      }
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -67,7 +83,7 @@ export function EscrowPaymentsView({
             Payments &amp; Escrow
           </h1>
           <p className="mt-0.5 text-sm text-muted">
-            Manage protected campus trades, direct USDC/SOL transfers, and Solana Devnet receipts.
+            Manage protected campus trades, direct SOL transfers, and Solana Devnet transactions.
           </p>
         </div>
 
@@ -78,15 +94,15 @@ export function EscrowPaymentsView({
             className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-white px-4 text-xs font-semibold text-ink hover:bg-surface"
           >
             <ArrowUpRight size={15} className="text-plug-600" />
-            Send
+            Send SOL
           </button>
           <button
             type="button"
-            onClick={onOpenRequest}
+            onClick={onOpenReceive}
             className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-white px-4 text-xs font-semibold text-ink hover:bg-surface"
           >
             <ArrowDownLeft size={15} className="text-emerald-600" />
-            Request
+            Receive
           </button>
           <button
             type="button"
@@ -94,27 +110,28 @@ export function EscrowPaymentsView({
             className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-plug-600 px-4 text-xs font-semibold text-white shadow-button hover:bg-plug-700"
           >
             <Plus size={15} />
-            New Escrow
+            Create Escrow
           </button>
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* Real KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-[18px] border border-border bg-white p-4">
-          <p className="text-xs font-medium text-muted">Locked in Active Escrow</p>
-          <p className="mt-1 font-display text-2xl font-bold text-ink">{formatUsdc(lockedTotal)}</p>
+          <p className="text-xs font-medium text-muted">Active Escrows &amp; Locked SOL</p>
+          <p className="mt-1 font-display text-2xl font-bold text-ink">
+            {formatSolWithUnit(lockedTotal)}
+          </p>
           <p className="mt-0.5 text-xs text-muted">
-            {activeEscrows.length} active trade{activeEscrows.length === 1 ? '' : 's'} •{' '}
-            {formatNgnFromUsdc(lockedTotal)}
+            {activeEscrows.length} active trade{activeEscrows.length === 1 ? '' : 's'}
           </p>
         </div>
         <div className="rounded-[18px] border border-border bg-white p-4">
-          <p className="text-xs font-medium text-muted">Completed &amp; Resolved</p>
+          <p className="text-xs font-medium text-muted">Released Escrows</p>
           <p className="mt-1 font-display text-2xl font-bold text-emerald-700">
-            {pastEscrows.filter((e) => e.status === 'released').length}
+            {releasedEscrows.length}
           </p>
-          <p className="mt-0.5 text-xs text-muted">Zero-dispute campus pickups released</p>
+          <p className="mt-0.5 text-xs text-muted">Completed campus pickups</p>
         </div>
         <div className="rounded-[18px] border border-border bg-white p-4">
           <p className="text-xs font-medium text-muted">On-Chain Devnet Txs</p>
@@ -127,21 +144,21 @@ export function EscrowPaymentsView({
         </div>
       </div>
 
-      {/* Inline Create Custom Escrow Form */}
+      {/* Inline Create Escrow Form */}
       {showCreate && (
         <form
-          onSubmit={handleCreate}
+          onSubmit={(e) => void handleCreate(e)}
           className="rounded-[20px] border border-plug-200 bg-[#fff9f6] p-5"
         >
-          <h2 className="font-display text-base font-bold text-ink">Create Custom Campus Escrow</h2>
+          <h2 className="font-display text-base font-bold text-ink">Create Escrow</h2>
           <p className="mt-0.5 text-xs text-muted">
-            Lock USDC safely until you inspect the item or service in person on campus.
+            Create a campus escrow in SOL. Provide a Seller Solana Devnet address to fund on-chain now, or leave blank to release upon pickup.
           </p>
-          <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
             <input
               type="text"
               required
-              placeholder="Item or service title"
+              placeholder="Title (e.g., Engineering Textbook)"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="h-10 rounded-xl border border-border-strong bg-white px-3.5 text-sm text-ink focus:border-plug-600 focus:outline-none"
@@ -155,11 +172,18 @@ export function EscrowPaymentsView({
               className="h-10 rounded-xl border border-border-strong bg-white px-3.5 text-sm text-ink focus:border-plug-600 focus:outline-none"
             />
             <input
+              type="text"
+              placeholder="Seller Devnet address (optional)"
+              value={sellerWallet}
+              onChange={(e) => setSellerWallet(e.target.value)}
+              className="h-10 rounded-xl border border-border-strong bg-white px-3.5 font-mono text-xs text-ink focus:border-plug-600 focus:outline-none"
+            />
+            <input
               type="number"
               required
-              min="0.1"
-              step="0.1"
-              placeholder="Amount (USDC)"
+              min="0.001"
+              step="0.001"
+              placeholder="Amount (SOL)"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               className="h-10 rounded-xl border border-border-strong bg-white px-3.5 text-sm text-ink focus:border-plug-600 focus:outline-none"
@@ -183,9 +207,10 @@ export function EscrowPaymentsView({
             </button>
             <button
               type="submit"
-              className="h-9 cursor-pointer rounded-full bg-plug-600 px-5 text-xs font-semibold text-white hover:bg-plug-700"
+              disabled={submitting}
+              className="h-9 cursor-pointer rounded-full bg-plug-600 px-5 text-xs font-semibold text-white hover:bg-plug-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Fund Escrow
+              {submitting ? 'Creating…' : 'Create Escrow'}
             </button>
           </div>
         </form>
@@ -195,8 +220,8 @@ export function EscrowPaymentsView({
       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         {[
           { id: 'active' as const, label: `Active Escrows (${activeEscrows.length})` },
-          { id: 'history' as const, label: `Past Escrows & Activity (${activities.length})` },
-          { id: 'onchain' as const, label: `On-Chain Solana Devnet (${wallet.signatures.length})` },
+          { id: 'history' as const, label: `History (${pastEscrows.length})` },
+          { id: 'onchain' as const, label: `On-Chain Devnet Txs (${wallet.signatures.length})` },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -230,26 +255,37 @@ export function EscrowPaymentsView({
                     <div>
                       <h3 className="font-display text-base font-bold text-ink">{escrow.title}</h3>
                       <p className="mt-0.5 text-xs text-muted">
-                        <strong className="text-body">{formatUsdc(escrow.amountUsdc)}</strong> (
-                        {formatNgnFromUsdc(escrow.amountUsdc)}) • Seller: {escrow.sellerHandle} •{' '}
-                        {escrow.campus}
+                        <strong className="text-body">{formatSolWithUnit(escrow.amountSol)}</strong> •
+                        Seller: {escrow.sellerHandle} • {escrow.campus}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-slate-400">Funded {escrow.createdAt}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
+                        <span>Created {formatRelativeDate(escrow.createdAt)}</span>
+                        {escrow.txSignature && (
+                          <a
+                            href={explorerTxUrl(escrow.txSignature)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-plug-600 hover:underline"
+                          >
+                            Explorer <ExternalLink size={11} />
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => confirmEscrowPickup(escrow.id)}
+                      onClick={() => void confirmEscrowPickup(escrow.id)}
                       className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-plug-600 px-4 text-xs font-semibold text-white hover:bg-plug-700"
                     >
                       <CheckCircle2 size={14} />
-                      Confirm Pickup &amp; Release
+                      Confirm Pickup
                     </button>
                     <button
                       type="button"
-                      onClick={() => disputeEscrow(escrow.id)}
+                      onClick={() => void disputeEscrow(escrow.id)}
                       className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-3.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
                     >
                       <AlertTriangle size={13} />
@@ -257,7 +293,7 @@ export function EscrowPaymentsView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => cancelEscrow(escrow.id)}
+                      onClick={() => void cancelEscrow(escrow.id)}
                       className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full border border-border-strong bg-white px-3.5 text-xs font-semibold text-muted hover:text-red-600"
                     >
                       <XCircle size={13} />
@@ -293,34 +329,44 @@ export function EscrowPaymentsView({
             ))
           ) : (
             <div className="rounded-[20px] border border-dashed border-border bg-white p-10 text-center">
-              <p className="font-display text-base font-bold text-ink">No active escrows right now</p>
+              <p className="font-display text-base font-bold text-ink">No active escrows</p>
               <p className="mt-1 text-xs text-muted">
-                Create a custom escrow above or click any listing in the Campus Marketplace.
+                Create a custom escrow above or select any listing in the Campus Marketplace.
               </p>
             </div>
           )}
         </div>
       )}
 
-      {/* History & Activity Tab */}
+      {/* History Tab */}
       {subTab === 'history' && (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="rounded-[20px] border border-border bg-white p-5">
-            <h3 className="mb-3 font-display text-base font-bold text-ink">
-              Completed &amp; Past Escrows
-            </h3>
-            {pastEscrows.length > 0 ? (
-              <ul className="divide-y divide-border">
-                {pastEscrows.map((e) => (
-                  <li key={e.id} className="flex items-center justify-between py-3">
-                    <div>
-                      <p className="text-sm font-semibold text-ink">{e.title}</p>
-                      <p className="text-xs text-muted">
-                        {e.sellerHandle} • {e.createdAt}
-                      </p>
-                    </div>
+        <div className="rounded-[20px] border border-border bg-white p-5">
+          <h3 className="mb-3 font-display text-base font-bold text-ink">Escrow History</h3>
+          {pastEscrows.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {pastEscrows.map((e) => (
+                <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className="text-sm font-semibold text-ink">{e.title}</p>
+                    <p className="text-xs text-muted">
+                      {e.sellerHandle} • {e.campus} • {formatRelativeDate(e.createdAt)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {e.txSignature && (
+                      <a
+                        href={explorerTxUrl(e.txSignature)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full bg-plug-50 px-2.5 py-1 text-[11px] font-semibold text-plug-700 hover:bg-plug-100"
+                      >
+                        Explorer <ExternalLink size={11} />
+                      </a>
+                    )}
                     <div className="text-right">
-                      <p className="text-sm font-bold text-ink">{formatUsdc(e.amountUsdc)}</p>
+                      <p className="text-sm font-bold text-ink">
+                        {formatSolWithUnit(e.amountSol)}
+                      </p>
                       <span
                         className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${
                           e.status === 'released'
@@ -333,59 +379,25 @@ export function EscrowPaymentsView({
                         {e.status}
                       </span>
                     </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="py-6 text-center text-xs text-muted">
-                Released, refunded, and disputed escrows will appear here.
-              </p>
-            )}
-          </div>
-
-          <div className="rounded-[20px] border border-border bg-white p-5">
-            <h3 className="mb-3 font-display text-base font-bold text-ink">All Campus Activity</h3>
-            <ul className="divide-y divide-border">
-              {activities.map((a) => (
-                <li key={a.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-ink">{a.title}</p>
-                    <p className="text-xs text-muted">{a.subtitle}</p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    {a.amountUsdc !== 0 ? (
-                      <span
-                        className={`text-xs font-bold ${
-                          a.amountUsdc > 0 ? 'text-emerald-600' : 'text-ink'
-                        }`}
-                      >
-                        {formatUsdc(a.amountUsdc, true)}
-                      </span>
-                    ) : a.txSignature ? (
-                      <a
-                        href={explorerTxUrl(a.txSignature)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-plug-600 hover:underline"
-                      >
-                        Explorer <ExternalLink size={12} />
-                      </a>
-                    ) : null}
                   </div>
                 </li>
               ))}
             </ul>
-          </div>
+          ) : (
+            <p className="py-8 text-center text-xs text-muted">
+              Released, refunded, and disputed escrows will appear here.
+            </p>
+          )}
         </div>
       )}
 
-      {/* On-Chain Solana Devnet Tab */}
+      {/* On-Chain Devnet Txs Tab */}
       {subTab === 'onchain' && (
         <div className="rounded-[20px] border border-border bg-white p-5">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex items-center justify-between gap-3">
             <div>
               <h3 className="font-display text-base font-bold text-ink">
-                Solana Devnet Transactions
+                On-Chain Devnet Transactions
               </h3>
               <p className="text-xs text-muted">
                 Live signatures fetched directly from Solana Devnet RPC for your connected wallet.
@@ -396,7 +408,7 @@ export function EscrowPaymentsView({
                 type="button"
                 onClick={() => void wallet.refreshBalance()}
                 disabled={wallet.refreshing}
-                className="inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-white px-3.5 text-xs font-semibold text-body hover:bg-surface"
+                className="inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-white px-3.5 text-xs font-semibold text-body hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw size={13} className={wallet.refreshing ? 'animate-spin' : ''} />
                 Refresh
@@ -408,11 +420,11 @@ export function EscrowPaymentsView({
             <ul className="divide-y divide-border">
               {wallet.signatures.map((sig) => (
                 <li key={sig.signature} className="flex items-center justify-between gap-3 py-3">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink">
                       {sig.err ? 'Failed Devnet transaction' : 'Confirmed Devnet transaction'}
                     </p>
-                    <p className="font-mono text-xs text-muted">
+                    <p className="truncate font-mono text-xs text-muted">
                       {sig.signature.slice(0, 14)}…{sig.signature.slice(-10)} •{' '}
                       {sig.blockTime ? new Date(sig.blockTime * 1000).toLocaleString() : 'Devnet'}
                     </p>
@@ -421,9 +433,9 @@ export function EscrowPaymentsView({
                     href={explorerTxUrl(sig.signature)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-full bg-plug-50 px-3 py-1.5 text-xs font-semibold text-plug-700 hover:bg-plug-100"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-plug-50 px-3 py-1.5 text-xs font-semibold text-plug-700 hover:bg-plug-100"
                   >
-                    View <ExternalLink size={12} />
+                    Explorer <ExternalLink size={12} />
                   </a>
                 </li>
               ))}
@@ -431,7 +443,7 @@ export function EscrowPaymentsView({
           ) : (
             <div className="py-10 text-center text-xs text-muted">
               {wallet.connected
-                ? 'No Solana Devnet transactions found yet for this wallet. Try requesting a Test SOL airdrop or sending SOL!'
+                ? 'No Solana Devnet transactions found yet for this wallet.'
                 : 'Connect your Solana Devnet wallet to inspect live on-chain transactions.'}
             </div>
           )}

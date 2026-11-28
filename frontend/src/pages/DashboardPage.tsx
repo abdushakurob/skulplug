@@ -15,9 +15,10 @@ import { BusinessCounterPanel } from '@/features/dashboard/components/BusinessCo
 import { NewListingModal } from '@/features/dashboard/components/NewListingModal'
 import { WalletConnectModal } from '@/features/dashboard/components/WalletConnectModal'
 import {
+  FundWalletModal,
   ListingDetailModal,
-  RequestPaymentModal,
-  ScanQrModal,
+  ReceivePaymentModal,
+  RelayModal,
   SendPaymentModal,
 } from '@/features/dashboard/components/PaymentActionModals'
 import { ToastStack } from '@/features/dashboard/components/ToastStack'
@@ -31,23 +32,18 @@ function DashboardShell() {
   const navigate = useNavigate()
   const { signOut } = useAuth()
   const wallet = useWallet()
-  const {
-    activeTab,
-    setActiveTab,
-    profile,
-    businessMode,
-    isOfflineSimulated,
-  } = useDashboard()
+  const { activeTab, setActiveTab, profile, isOnline } = useDashboard()
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [newListingOpen, setNewListingOpen] = useState(false)
   const [walletModalOpen, setWalletModalOpen] = useState(false)
+  const [fundModalOpen, setFundModalOpen] = useState(false)
   const [sendModalOpen, setSendModalOpen] = useState(false)
-  const [scanQrOpen, setScanQrOpen] = useState(false)
-  const [requestModalOpen, setRequestModalOpen] = useState(false)
+  const [receiveModalOpen, setReceiveModalOpen] = useState(false)
+  const [relayModalOpen, setRelayModalOpen] = useState(false)
   const [selectedListing, setSelectedListing] = useState<Listing | null>(null)
 
-  const firstName = profile.fullName.trim().split(/\s+/)[0] || 'Ibrahim'
+  const firstName = profile.fullName.trim().split(/\s+/)[0] || 'there'
 
   const handleSignOut = async () => {
     await signOut()
@@ -70,7 +66,6 @@ function DashboardShell() {
         />
 
         <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {/* Greeting & Live Status Row */}
           {activeTab === 'overview' && (
             <div className="mb-6 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
@@ -78,15 +73,15 @@ function DashboardShell() {
                   Welcome back, {firstName}
                 </h1>
                 <p className="mt-0.5 text-sm text-muted">
-                  Solana Devnet • Instant campus escrow &amp; offline QR settlement active.
+                  Solana Devnet • Campus commerce, escrow, and peer-to-peer offline QR relay.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {isOfflineSimulated && (
+                {!isOnline && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
                     <WifiOff size={13} />
-                    Offline Mode
+                    Offline • Cached Balances
                   </span>
                 )}
 
@@ -94,7 +89,7 @@ function DashboardShell() {
                   type="button"
                   onClick={() => setWalletModalOpen(true)}
                   className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    businessMode
+                    profile.businessMode
                       ? 'border-plug-200 bg-[#fff3ef] text-plug-700 hover:bg-plug-100'
                       : wallet.connected
                         ? 'border-emerald-200 bg-emerald-50/90 text-emerald-700 hover:bg-emerald-100/70'
@@ -103,24 +98,24 @@ function DashboardShell() {
                 >
                   <span
                     className={`size-2 rounded-full ${
-                      businessMode
+                      profile.businessMode
                         ? 'bg-plug-600'
                         : wallet.connected
                           ? 'bg-emerald-500'
                           : 'bg-amber-500'
                     }`}
                   />
-                  {businessMode ? (
+                  {profile.businessMode ? (
                     <>
                       <Store size={13} />
-                      Campus Business View • Counter QR Ready
+                      Campus Business • Counter QR Ready
                     </>
                   ) : wallet.connected ? (
-                    'Student Account • Devnet Connected'
+                    `${wallet.walletName} • Devnet Connected`
                   ) : (
                     <>
                       <Wallet size={13} />
-                      Student Account • Connect Devnet Wallet
+                      Connect Devnet Wallet
                     </>
                   )}
                 </button>
@@ -128,19 +123,18 @@ function DashboardShell() {
             </div>
           )}
 
-          {/* OVERVIEW TAB */}
           {activeTab === 'overview' && (
             <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_350px]">
               <div className="flex min-w-0 flex-col gap-6">
                 <WalletHeroCard
                   onOpenWalletModal={() => setWalletModalOpen(true)}
+                  onOpenFund={() => setFundModalOpen(true)}
                   onOpenSend={() => setSendModalOpen(true)}
-                  onOpenScanQr={() => setScanQrOpen(true)}
-                  onOpenRequest={() => setRequestModalOpen(true)}
-                  onOpenSplit={() => setActiveTab('split-bills')}
+                  onOpenReceive={() => setReceiveModalOpen(true)}
+                  onOpenRelay={() => setRelayModalOpen(true)}
                 />
 
-                {businessMode && <BusinessCounterPanel />}
+                {profile.businessMode && <BusinessCounterPanel />}
 
                 <ActiveEscrowCard onViewAll={() => setActiveTab('escrow')} />
 
@@ -151,14 +145,16 @@ function DashboardShell() {
                 />
               </div>
 
-              <RightRail onOpenWalletModal={() => setWalletModalOpen(true)} />
+              <RightRail
+                onOpenWalletModal={() => setWalletModalOpen(true)}
+                onOpenRelay={() => setRelayModalOpen(true)}
+              />
             </div>
           )}
 
-          {/* MARKETPLACE TAB */}
           {activeTab === 'marketplace' && (
             <div className="flex flex-col gap-6">
-              {businessMode && <BusinessCounterPanel />}
+              {profile.businessMode && <BusinessCounterPanel />}
               <MarketplaceGrid
                 mode="all"
                 onSelectListing={(listing) => setSelectedListing(listing)}
@@ -167,7 +163,6 @@ function DashboardShell() {
             </div>
           )}
 
-          {/* SERVICES TAB */}
           {activeTab === 'services' && (
             <MarketplaceGrid
               mode="services"
@@ -176,35 +171,29 @@ function DashboardShell() {
             />
           )}
 
-          {/* PAYMENTS & ESCROW TAB */}
           {activeTab === 'escrow' && (
             <EscrowPaymentsView
               onOpenSend={() => setSendModalOpen(true)}
-              onOpenRequest={() => setRequestModalOpen(true)}
+              onOpenReceive={() => setReceiveModalOpen(true)}
             />
           )}
 
-          {/* SPLIT BILLS TAB */}
           {activeTab === 'split-bills' && <SplitBillsView />}
 
-          {/* OFFLINE PAY TAB */}
-          {activeTab === 'offline-pay' && (
-            <OfflinePayView onOpenScanQr={() => setScanQrOpen(true)} />
-          )}
+          {activeTab === 'offline-pay' && <OfflinePayView />}
 
-          {/* SETTINGS TAB */}
           {activeTab === 'settings' && (
             <SettingsView onOpenWalletModal={() => setWalletModalOpen(true)} />
           )}
         </main>
       </div>
 
-      {/* Interactive Modals */}
       <NewListingModal open={newListingOpen} onClose={() => setNewListingOpen(false)} />
       <WalletConnectModal open={walletModalOpen} onClose={() => setWalletModalOpen(false)} />
+      <FundWalletModal open={fundModalOpen} onClose={() => setFundModalOpen(false)} />
       <SendPaymentModal open={sendModalOpen} onClose={() => setSendModalOpen(false)} />
-      <ScanQrModal open={scanQrOpen} onClose={() => setScanQrOpen(false)} />
-      <RequestPaymentModal open={requestModalOpen} onClose={() => setRequestModalOpen(false)} />
+      <ReceivePaymentModal open={receiveModalOpen} onClose={() => setReceiveModalOpen(false)} />
+      <RelayModal open={relayModalOpen} onClose={() => setRelayModalOpen(false)} />
       <ListingDetailModal listing={selectedListing} onClose={() => setSelectedListing(null)} />
       <ToastStack />
     </div>

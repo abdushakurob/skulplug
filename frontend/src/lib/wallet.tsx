@@ -9,12 +9,8 @@ import {
   type ReactNode,
 } from 'react'
 import { getWallets } from '@wallet-standard/app'
-
-type Wallet = ReturnType<ReturnType<typeof getWallets>['get']>[number]
-type WalletAccount = Wallet['accounts'][number]
 import {
   Connection,
-  Keypair,
   LAMPORTS_PER_SOL,
   PublicKey,
   SystemProgram,
@@ -23,17 +19,26 @@ import {
 } from '@solana/web3.js'
 import { devnetRpcUrl } from './solana'
 
-const STORAGE_KEY = 'skulplug_wallet_session_v1'
-const LOCAL_KEYPAIR_STORAGE_KEY = 'skulplug_local_devnet_kp_v1'
+type Wallet = ReturnType<ReturnType<typeof getWallets>['get']>[number]
+type WalletAccount = Wallet['accounts'][number]
+
+const SESSION_KEY = 'skulplug_solana_wallet_v2'
+const CACHE_KEY = 'skulplug_wallet_cache_v2'
 const DEVNET_USDC_MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
 
-export type WalletMode = 'standard' | 'local-devnet'
-
 interface PersistedWalletSession {
-  mode: WalletMode
   walletName: string
   address: string
   connectedAt: string
+}
+
+interface CachedWalletSnapshot {
+  address: string
+  solBalance: number | null
+  usdcBalance: number | null
+  lastUpdated: string
+  recentBlockhash?: string
+  blockhashUpdatedAt?: string
 }
 
 export interface DetectedWallet {
@@ -42,36 +47,64 @@ export interface DetectedWallet {
   wallet: Wallet
 }
 
+export interface TxResult {
+  ok: boolean
+  message: string
+  signature?: string
+}
+
+export interface SignedOfflineTxResult {
+  ok: boolean
+  message: string
+  payload?: string // skulplug-relay:<base64>
+  base64?: string
+  from?: string
+  to?: string
+  amountSol?: number
+}
+
+export interface DecodedRelayTx {
+  base64: string
+  rawBytes: Uint8Array
+  from: string
+  to: string
+  amountSol: number
+  recentBlockhash: string
+  hasSignature: boolean
+}
+
 export interface WalletContextValue {
   address: string
   walletName: string
-  mode: WalletMode | null
   connected: boolean
   connecting: boolean
   refreshing: boolean
   solBalance: number | null
-  onChainUsdcBalance: number | null
+  usdcBalance: number | null
+  lastUpdated: string | null
+  cachedBlockhash: string | null
   signatures: ConfirmedSignatureInfo[]
   detectedWallets: DetectedWallet[]
   error: string
   clearError: () => void
-  connectStandardWallet: (walletName?: string) => Promise<boolean>
-  connectLocalDevnetWallet: () => Promise<boolean>
+  connectWallet: (walletName?: string) => Promise<boolean>
   disconnect: () => Promise<void>
   refreshBalance: (overrideAddress?: string) => Promise<void>
-  requestDevnetAirdrop: (solAmount?: number) => Promise<{ ok: boolean; message: string; signature?: string }>
-  sendDevnetSol: (recipientAddress: string, solAmount: number) => Promise<{ ok: boolean; message: string; signature?: string }>
+  requestDevnetAirdrop: (solAmount?: number) => Promise<TxResult>
+  sendDevnetSol: (recipientAddress: string, solAmount: number) => Promise<TxResult>
+  signSolTxForRelay: (recipientAddress: string, solAmount: number) => Promise<SignedOfflineTxResult>
+  inspectRelayPayload: (raw: string) => DecodedRelayTx | null
+  broadcastRelayPayload: (raw: string) => Promise<TxResult>
 }
 
 const connection = new Connection(devnetRpcUrl, 'confirmed')
 
 function readPersistedSession(): PersistedWalletSession | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(SESSION_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw) as PersistedWalletSession
-    if (!parsed?.address || !parsed?.mode) return null
-    // Validate public key format
+    if (!parsed?.address || !parsed?.walletName) return null
     new PublicKey(parsed.address)
     return parsed
   } catch {
@@ -81,47 +114,83 @@ function readPersistedSession(): PersistedWalletSession | null {
 
 function savePersistedSession(session: PersistedWalletSession | null) {
   try {
-    if (!session) {
-      localStorage.removeItem(STORAGE_KEY)
-    } else {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(session))
-    }
-  } catch {
-    // Ignore storage quota / privacy mode errors
-  }
-}
-
-function getOrCreateLocalDevnetKeypair(): Keypair {
-  try {
-    const raw = localStorage.getItem(LOCAL_KEYPAIR_STORAGE_KEY)
-    if (raw) {
-      const secret = Uint8Array.from(JSON.parse(raw) as number[])
-      if (secret.length === 64) return Keypair.fromSecretKey(secret)
-    }
-  } catch {
-    // Regenerate below if corrupted
-  }
-  const kp = Keypair.generate()
-  try {
-    localStorage.setItem(LOCAL_KEYPAIR_STORAGE_KEY, JSON.stringify(Array.from(kp.secretKey)))
+    if (!session) localStorage.removeItem(SESSION_KEY)
+    else localStorage.setItem(SESSION_KEY, JSON.stringify(session))
   } catch {
     // Ignore
   }
-  return kp
+}
+
+function readCachedSnapshot(address: string): CachedWalletSnapshot | null {
+  if (!address) return null
+  try {
+    const raw = localStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as CachedWalletSnapshot
+    return parsed.address === address ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function writeCachedSnapshot(snapshot: CachedWalletSnapshot | null) {
+  try {
+    if (!snapshot) localStorage.removeItem(CACHE_KEY)
+    else localStorage.setItem(CACHE_KEY, JSON.stringify(snapshot))
+  } catch {
+    // Ignore
+  }
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
+  return btoa(binary)
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64.trim())
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+function encodeBase58(bytes: Uint8Array): string {
+  const digits = [0]
+  for (let i = 0; i < bytes.length; i++) {
+    let carry = bytes[i]
+    for (let j = 0; j < digits.length; j++) {
+      carry += digits[j] << 8
+      digits[j] = carry % 58
+      carry = (carry / 58) | 0
+    }
+    while (carry > 0) {
+      digits.push(carry % 58)
+      carry = (carry / 58) | 0
+    }
+  }
+  let leadingZeros = ''
+  for (let i = 0; i < bytes.length && bytes[i] === 0; i++) leadingZeros += '1'
+  return (
+    leadingZeros +
+    digits
+      .reverse()
+      .map((d) => BASE58_ALPHABET[d])
+      .join('')
+  )
 }
 
 function isSolanaStandardWallet(w: Wallet): boolean {
-  const hasSolanaChain = w.chains.some((c) => c.startsWith('solana:'))
-  return hasSolanaChain && 'standard:connect' in w.features
+  return w.chains.some((c) => c.startsWith('solana:')) && 'standard:connect' in w.features
 }
 
 function listSolanaWallets(): DetectedWallet[] {
   try {
-    const wallets = getWallets().get().filter(isSolanaStandardWallet)
     const seen = new Set<string>()
     const result: DetectedWallet[] = []
-    for (const w of wallets) {
-      if (seen.has(w.name)) continue
+    for (const w of getWallets().get()) {
+      if (!isSolanaStandardWallet(w) || seen.has(w.name)) continue
       seen.add(w.name)
       result.push({ name: w.name, icon: w.icon, wallet: w })
     }
@@ -135,14 +204,21 @@ const WalletContext = createContext<WalletContextValue | null>(null)
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const initialSession = useMemo(() => readPersistedSession(), [])
+  const initialCache = useMemo(
+    () => (initialSession ? readCachedSnapshot(initialSession.address) : null),
+    [initialSession],
+  )
 
   const [address, setAddress] = useState<string>(initialSession?.address ?? '')
   const [walletName, setWalletName] = useState<string>(initialSession?.walletName ?? '')
-  const [mode, setMode] = useState<WalletMode | null>(initialSession?.mode ?? null)
   const [connecting, setConnecting] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const [solBalance, setSolBalance] = useState<number | null>(null)
-  const [onChainUsdcBalance, setOnChainUsdcBalance] = useState<number | null>(null)
+  const [solBalance, setSolBalance] = useState<number | null>(initialCache?.solBalance ?? null)
+  const [usdcBalance, setUsdcBalance] = useState<number | null>(initialCache?.usdcBalance ?? null)
+  const [lastUpdated, setLastUpdated] = useState<string | null>(initialCache?.lastUpdated ?? null)
+  const [cachedBlockhash, setCachedBlockhash] = useState<string | null>(
+    initialCache?.recentBlockhash ?? null,
+  )
   const [signatures, setSignatures] = useState<ConfirmedSignatureInfo[]>([])
   const [detectedWallets, setDetectedWallets] = useState<DetectedWallet[]>(() => listSolanaWallets())
   const [error, setError] = useState('')
@@ -151,87 +227,103 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const activeAccountRef = useRef<WalletAccount | null>(null)
   const silentReconnectTriedRef = useRef<string>('')
 
-  const refreshBalance = useCallback(async (overrideAddress?: string) => {
-    const target = overrideAddress ?? address
-    if (!target) return
-    setRefreshing(true)
-    try {
-      const pubkey = new PublicKey(target)
-      const [lamports, txs, tokenAccounts] = await Promise.all([
-        connection.getBalance(pubkey).catch(() => null),
-        connection.getSignaturesForAddress(pubkey, { limit: 8 }).catch(() => [] as ConfirmedSignatureInfo[]),
-        connection
-          .getParsedTokenAccountsByOwner(pubkey, { mint: new PublicKey(DEVNET_USDC_MINT) })
-          .catch(() => null),
-      ])
+  const refreshBalance = useCallback(
+    async (overrideAddress?: string) => {
+      const target = overrideAddress ?? address
+      if (!target || !navigator.onLine) return
+      setRefreshing(true)
+      try {
+        const pubkey = new PublicKey(target)
+        const [lamports, txs, tokenAccounts, blockhashInfo] = await Promise.all([
+          connection.getBalance(pubkey),
+          connection.getSignaturesForAddress(pubkey, { limit: 12 }),
+          connection
+            .getParsedTokenAccountsByOwner(pubkey, { mint: new PublicKey(DEVNET_USDC_MINT) })
+            .catch(() => null),
+          connection.getLatestBlockhash('confirmed').catch(() => null),
+        ])
 
-      if (lamports !== null) {
-        setSolBalance(lamports / LAMPORTS_PER_SOL)
+        const sol = lamports / LAMPORTS_PER_SOL
+        const usdc =
+          tokenAccounts && tokenAccounts.value.length > 0
+            ? tokenAccounts.value.reduce((acc, item) => {
+                const parsed = item.account.data.parsed as {
+                  info?: { tokenAmount?: { uiAmount?: number | null } }
+                }
+                return acc + (parsed?.info?.tokenAmount?.uiAmount ?? 0)
+              }, 0)
+            : 0
+
+        const updatedIso = new Date().toISOString()
+        setSolBalance(sol)
+        setUsdcBalance(usdc)
+        setSignatures(txs)
+        setLastUpdated(updatedIso)
+        if (blockhashInfo?.blockhash) setCachedBlockhash(blockhashInfo.blockhash)
+
+        writeCachedSnapshot({
+          address: target,
+          solBalance: sol,
+          usdcBalance: usdc,
+          lastUpdated: updatedIso,
+          recentBlockhash: blockhashInfo?.blockhash ?? cachedBlockhash ?? undefined,
+          blockhashUpdatedAt: updatedIso,
+        })
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Unable to reach Solana Devnet RPC.')
+      } finally {
+        setRefreshing(false)
       }
-      setSignatures(txs)
+    },
+    [address, cachedBlockhash],
+  )
 
-      if (tokenAccounts && tokenAccounts.value.length > 0) {
-        const total = tokenAccounts.value.reduce((acc, item) => {
-          const parsed = item.account.data.parsed as {
-            info?: { tokenAmount?: { uiAmount?: number | null } }
-          }
-          return acc + (parsed?.info?.tokenAmount?.uiAmount ?? 0)
-        }, 0)
-        setOnChainUsdcBalance(total)
-      } else {
-        setOnChainUsdcBalance(0)
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to reach Solana Devnet RPC.')
-    } finally {
-      setRefreshing(false)
-    }
-  }, [address])
-
-  // Subscribe to Wallet Standard registry updates (extensions often register shortly after page load)
+  // Listen to Wallet Standard registry changes (extensions register async after page load)
   useEffect(() => {
-    const syncWallets = () => {
-      setDetectedWallets(listSolanaWallets())
-    }
-    syncWallets()
+    const sync = () => setDetectedWallets(listSolanaWallets())
+    sync()
     const registry = getWallets()
-    const offRegister = registry.on('register', syncWallets)
-    const offUnregister = registry.on('unregister', syncWallets)
+    const offReg = registry.on('register', sync)
+    const offUnreg = registry.on('unregister', sync)
     return () => {
-      offRegister()
-      offUnregister()
+      offReg()
+      offUnreg()
     }
   }, [])
 
-  // Fetch balance immediately whenever an address is hydrated or changes
+  // Fetch live Devnet balances on mount / address change / reconnect online
   useEffect(() => {
     if (!address) {
       setSolBalance(null)
-      setOnChainUsdcBalance(null)
+      setUsdcBalance(null)
       setSignatures([])
+      setLastUpdated(null)
       return
     }
     void refreshBalance(address)
+    const onOnline = () => void refreshBalance(address)
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
   }, [address, refreshBalance])
 
-  // Silent auto-reconnect for persisted standard wallets after refresh
+  // Persist & auto-reattach Wallet Standard session on page refresh
   useEffect(() => {
-    if (mode !== 'standard' || !walletName) return
-    const found = detectedWallets.find((d) => d.name === walletName)
+    if (!walletName || !address) return
+    const found = detectedWallets.find((w) => w.name === walletName)
     if (!found) return
 
     activeWalletRef.current = found.wallet
+    const existingAccount =
+      found.wallet.accounts.find((a) => a.address === address) ?? found.wallet.accounts[0]
 
-    // Already authorized accounts exposed directly on wallet
-    const matchingExisting = found.wallet.accounts.find((a) => a.address === address) ?? found.wallet.accounts[0]
-    if (matchingExisting) {
-      activeAccountRef.current = matchingExisting
-      if (matchingExisting.address !== address) {
-        setAddress(matchingExisting.address)
+    if (existingAccount) {
+      activeAccountRef.current = existingAccount
+      const normalized = new PublicKey(existingAccount.address).toBase58()
+      if (normalized !== address) {
+        setAddress(normalized)
         savePersistedSession({
-          mode: 'standard',
           walletName: found.name,
-          address: matchingExisting.address,
+          address: normalized,
           connectedAt: new Date().toISOString(),
         })
       }
@@ -240,29 +332,24 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const connectFeature = found.wallet.features['standard:connect'] as
         | { connect(input?: { silent?: boolean }): Promise<{ accounts: readonly WalletAccount[] }> }
         | undefined
-      if (connectFeature) {
-        connectFeature
-          .connect({ silent: true })
-          .then(({ accounts }) => {
-            if (accounts[0]) {
-              activeAccountRef.current = accounts[0]
-              const nextAddr = new PublicKey(accounts[0].address).toBase58()
-              setAddress(nextAddr)
-              savePersistedSession({
-                mode: 'standard',
-                walletName: found.name,
-                address: nextAddr,
-                connectedAt: new Date().toISOString(),
-              })
-            }
+      connectFeature
+        ?.connect({ silent: true })
+        .then(({ accounts }) => {
+          if (!accounts[0]) return
+          activeAccountRef.current = accounts[0]
+          const normalized = new PublicKey(accounts[0].address).toBase58()
+          setAddress(normalized)
+          savePersistedSession({
+            walletName: found.name,
+            address: normalized,
+            connectedAt: new Date().toISOString(),
           })
-          .catch(() => {
-            // Keep persisted read-only address until user signs a transaction
-          })
-      }
+        })
+        .catch(() => {
+          // Persisted address stays active; wallet authorizes cleanly on next sign
+        })
     }
 
-    // Listen for account switch / disconnect inside the wallet extension
     const eventsFeature = found.wallet.features['standard:events'] as
       | {
           on(
@@ -271,34 +358,54 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           ): () => void
         }
       | undefined
-
     if (!eventsFeature) return
-    const offChange = eventsFeature.on('change', ({ accounts }) => {
+    return eventsFeature.on('change', ({ accounts }) => {
       if (!accounts) return
       if (accounts.length === 0) {
         activeAccountRef.current = null
         activeWalletRef.current = null
         setAddress('')
         setWalletName('')
-        setMode(null)
         savePersistedSession(null)
+        writeCachedSnapshot(null)
         return
       }
-      const next = accounts[0]
-      activeAccountRef.current = next
-      const nextAddr = new PublicKey(next.address).toBase58()
-      setAddress(nextAddr)
+      activeAccountRef.current = accounts[0]
+      const normalized = new PublicKey(accounts[0].address).toBase58()
+      setAddress(normalized)
       savePersistedSession({
-        mode: 'standard',
         walletName: found.name,
-        address: nextAddr,
+        address: normalized,
         connectedAt: new Date().toISOString(),
       })
     })
-    return () => offChange()
-  }, [detectedWallets, mode, walletName, address])
+  }, [detectedWallets, walletName, address])
 
-  const connectStandardWallet = useCallback(
+  const ensureAuthorizedAccount = useCallback(async (): Promise<{
+    wallet: Wallet
+    account: WalletAccount
+  } | null> => {
+    const wallet =
+      activeWalletRef.current ??
+      listSolanaWallets().find((w) => w.name === walletName)?.wallet ??
+      listSolanaWallets()[0]?.wallet
+    if (!wallet) return null
+    activeWalletRef.current = wallet
+
+    let account = activeAccountRef.current ?? wallet.accounts[0]
+    if (!account) {
+      const connectFeature = wallet.features['standard:connect'] as {
+        connect(): Promise<{ accounts: readonly WalletAccount[] }>
+      }
+      const { accounts } = await connectFeature.connect()
+      account = accounts[0]
+      activeAccountRef.current = account ?? null
+    }
+    if (!account) return null
+    return { wallet, account }
+  }, [walletName])
+
+  const connectWallet = useCallback(
     async (preferredName?: string): Promise<boolean> => {
       setConnecting(true)
       setError('')
@@ -308,29 +415,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         const target = preferredName
           ? available.find((w) => w.name === preferredName)
           : available[0]
-
         if (!target) {
           throw new Error(
-            'No Solana browser wallet extension detected. Install Phantom, Solflare, or Backpack — or use the Campus Devnet Wallet below.',
+            'No Solana wallet extension found. Install Phantom, Solflare, or Backpack and refresh.',
           )
         }
-
         const connectFeature = target.wallet.features['standard:connect'] as {
-          connect(input?: { silent?: boolean }): Promise<{ accounts: readonly WalletAccount[] }>
+          connect(): Promise<{ accounts: readonly WalletAccount[] }>
         }
         const { accounts } = await connectFeature.connect()
-        if (!accounts[0]) {
-          throw new Error('Select a wallet account to continue.')
-        }
+        if (!accounts[0]) throw new Error('Select a Solana wallet account to continue.')
 
         const pubkey = new PublicKey(accounts[0].address).toBase58()
         activeWalletRef.current = target.wallet
         activeAccountRef.current = accounts[0]
         setAddress(pubkey)
         setWalletName(target.name)
-        setMode('standard')
         savePersistedSession({
-          mode: 'standard',
           walletName: target.name,
           address: pubkey,
           connectedAt: new Date().toISOString(),
@@ -338,7 +439,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         await refreshBalance(pubkey)
         return true
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not connect wallet.')
+        setError(err instanceof Error ? err.message : 'Failed to connect Solana wallet.')
         return false
       } finally {
         setConnecting(false)
@@ -346,33 +447,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     },
     [refreshBalance],
   )
-
-  const connectLocalDevnetWallet = useCallback(async (): Promise<boolean> => {
-    setConnecting(true)
-    setError('')
-    try {
-      const kp = getOrCreateLocalDevnetKeypair()
-      const pubkey = kp.publicKey.toBase58()
-      activeWalletRef.current = null
-      activeAccountRef.current = null
-      setAddress(pubkey)
-      setWalletName('SkulPlug Campus Wallet')
-      setMode('local-devnet')
-      savePersistedSession({
-        mode: 'local-devnet',
-        walletName: 'SkulPlug Campus Wallet',
-        address: pubkey,
-        connectedAt: new Date().toISOString(),
-      })
-      await refreshBalance(pubkey)
-      return true
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not initialize local devnet wallet.')
-      return false
-    } finally {
-      setConnecting(false)
-    }
-  }, [refreshBalance])
 
   const disconnect = useCallback(async () => {
     setError('')
@@ -390,36 +464,40 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       silentReconnectTriedRef.current = ''
       setAddress('')
       setWalletName('')
-      setMode(null)
       setSolBalance(null)
-      setOnChainUsdcBalance(null)
+      setUsdcBalance(null)
+      setLastUpdated(null)
+      setCachedBlockhash(null)
       setSignatures([])
       savePersistedSession(null)
+      writeCachedSnapshot(null)
     }
   }, [])
 
   const requestDevnetAirdrop = useCallback(
-    async (solAmount = 1): Promise<{ ok: boolean; message: string; signature?: string }> => {
-      if (!address) {
-        return { ok: false, message: 'Connect a wallet first to request Devnet SOL.' }
-      }
+    async (solAmount = 1): Promise<TxResult> => {
+      if (!address) return { ok: false, message: 'Connect a Solana wallet first.' }
+      if (!navigator.onLine) return { ok: false, message: 'You are currently offline.' }
       try {
-        const pubkey = new PublicKey(address)
-        const sig = await connection.requestAirdrop(pubkey, Math.round(solAmount * LAMPORTS_PER_SOL))
+        const sig = await connection.requestAirdrop(
+          new PublicKey(address),
+          Math.round(solAmount * LAMPORTS_PER_SOL),
+        )
         await connection.confirmTransaction(sig, 'confirmed')
         await refreshBalance(address)
         return {
           ok: true,
-          message: `Received ${solAmount} Test SOL on Solana Devnet.`,
+          message: `Airdropped ${solAmount} Test SOL on Solana Devnet.`,
           signature: sig,
         }
       } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Devnet faucet rate-limited.'
+        const msg = err instanceof Error ? err.message : 'Devnet faucet unavailable.'
         return {
           ok: false,
-          message: msg.includes('429') || msg.toLowerCase().includes('limit')
-            ? 'Solana Devnet faucet is rate-limited right now. Try faucet.solana.com with your wallet address.'
-            : msg,
+          message:
+            msg.includes('429') || msg.toLowerCase().includes('limit')
+              ? 'Solana Devnet faucet is rate-limited right now. Fund your address at faucet.solana.com.'
+              : msg,
         }
       }
     },
@@ -427,12 +505,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   )
 
   const sendDevnetSol = useCallback(
-    async (
-      recipientAddress: string,
-      solAmount: number,
-    ): Promise<{ ok: boolean; message: string; signature?: string }> => {
-      if (!address) {
-        return { ok: false, message: 'Connect your wallet first.' }
+    async (recipientAddress: string, solAmount: number): Promise<TxResult> => {
+      if (!address) return { ok: false, message: 'Connect your Solana wallet first.' }
+      if (!navigator.onLine) {
+        return {
+          ok: false,
+          message: 'You are offline. Sign an Offline Relay QR instead so a nearby online relayer can broadcast it.',
+        }
       }
       let toPubkey: PublicKey
       try {
@@ -440,89 +519,243 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       } catch {
         return { ok: false, message: 'Invalid Solana recipient address.' }
       }
-      const fromPubkey = new PublicKey(address)
       const lamports = Math.round(solAmount * LAMPORTS_PER_SOL)
-      if (lamports <= 0) {
-        return { ok: false, message: 'Amount must be greater than zero.' }
-      }
+      if (lamports <= 0) return { ok: false, message: 'Amount must be greater than 0 SOL.' }
 
       try {
+        const authorized = await ensureAuthorizedAccount()
+        if (!authorized) {
+          return { ok: false, message: 'Reconnect your Solana wallet extension to sign transactions.' }
+        }
+        const { wallet, account } = authorized
+        const fromPubkey = new PublicKey(account.address)
         const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed')
+
         const tx = new Transaction({
           feePayer: fromPubkey,
           blockhash,
           lastValidBlockHeight,
-        }).add(
-          SystemProgram.transfer({
-            fromPubkey,
-            toPubkey,
-            lamports,
-          }),
-        )
+        }).add(SystemProgram.transfer({ fromPubkey, toPubkey, lamports }))
 
+        const serialized = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
         let signature = ''
 
-        if (mode === 'local-devnet') {
-          const kp = getOrCreateLocalDevnetKeypair()
-          tx.sign(kp)
-          signature = await connection.sendRawTransaction(tx.serialize())
-          await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
-        } else {
-          const wallet = activeWalletRef.current ?? listSolanaWallets().find((w) => w.name === walletName)?.wallet
-          if (!wallet) {
-            return { ok: false, message: 'Wallet extension is not available. Reconnect your wallet.' }
-          }
-          let account = activeAccountRef.current ?? wallet.accounts[0]
-          if (!account) {
-            const connectFeature = wallet.features['standard:connect'] as {
-              connect(): Promise<{ accounts: readonly WalletAccount[] }>
+        const signAndSend = wallet.features['solana:signAndSendTransaction'] as
+          | {
+              signAndSendTransaction(
+                ...inputs: { transaction: Uint8Array; account: WalletAccount; chain: string }[]
+              ): Promise<{ signature: Uint8Array }[]>
             }
-            const { accounts } = await connectFeature.connect()
-            account = accounts[0]
-            activeAccountRef.current = account ?? null
-          }
-          if (!account) {
-            return { ok: false, message: 'No authorized wallet account found.' }
-          }
+          | undefined
 
-          const signAndSend = wallet.features['solana:signAndSendTransaction'] as
-            | {
-                signAndSendTransaction(
-                  ...inputs: { transaction: Uint8Array; account: WalletAccount; chain: string }[]
-                ): Promise<{ signature: Uint8Array }[]>
-              }
-            | undefined
+        const signOnly = wallet.features['solana:signTransaction'] as
+          | {
+              signTransaction(
+                ...inputs: { transaction: Uint8Array; account: WalletAccount; chain: string }[]
+              ): Promise<{ signedTransaction: Uint8Array }[]>
+            }
+          | undefined
 
-          if (!signAndSend) {
-            return { ok: false, message: 'Connected wallet does not support signing Solana transactions.' }
-          }
-
-          const serialized = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
+        if (signAndSend) {
           const [res] = await signAndSend.signAndSendTransaction({
             transaction: serialized,
             account,
             chain: 'solana:devnet',
           })
-
-          // Encode 64-byte signature to base58 using Web3 bs58-free helper or hex fallback
           signature = encodeBase58(res.signature)
           await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
+        } else if (signOnly) {
+          const [res] = await signOnly.signTransaction({
+            transaction: serialized,
+            account,
+            chain: 'solana:devnet',
+          })
+          signature = await connection.sendRawTransaction(res.signedTransaction)
+          await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
+        } else {
+          return { ok: false, message: `${wallet.name} does not expose a Solana signing feature.` }
         }
 
-        await refreshBalance(address)
+        await refreshBalance(fromPubkey.toBase58())
+        return { ok: true, message: `Sent ${solAmount} SOL on Solana Devnet.`, signature }
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Transaction rejected or failed on Solana Devnet.',
+        }
+      }
+    },
+    [address, ensureAuthorizedAccount, refreshBalance],
+  )
+
+  /**
+   * Signs a REAL Solana SystemProgram.transfer WITHOUT broadcasting it.
+   * Uses a fresh Devnet blockhash when online or the last cached blockhash when offline.
+   * Encodes the signed raw transaction as `skulplug-relay:<base64>` so ANY online relayer
+   * can scan the QR code and broadcast it immediately to Solana Devnet!
+   */
+  const signSolTxForRelay = useCallback(
+    async (recipientAddress: string, solAmount: number): Promise<SignedOfflineTxResult> => {
+      if (!address) return { ok: false, message: 'Connect your Solana wallet first.' }
+      let toPubkey: PublicKey
+      try {
+        toPubkey = new PublicKey(recipientAddress.trim())
+      } catch {
+        return { ok: false, message: 'Invalid recipient Solana address.' }
+      }
+      const lamports = Math.round(solAmount * LAMPORTS_PER_SOL)
+      if (lamports <= 0) return { ok: false, message: 'Amount must be greater than 0 SOL.' }
+
+      try {
+        const authorized = await ensureAuthorizedAccount()
+        if (!authorized) return { ok: false, message: 'Reconnect your Solana wallet to sign.' }
+        const { wallet, account } = authorized
+
+        const signOnly = wallet.features['solana:signTransaction'] as
+          | {
+              signTransaction(
+                ...inputs: { transaction: Uint8Array; account: WalletAccount; chain: string }[]
+              ): Promise<{ signedTransaction: Uint8Array }[]>
+            }
+          | undefined
+
+        if (!signOnly) {
+          return {
+            ok: false,
+            message: `${wallet.name} does not support offline signing (solana:signTransaction).`,
+          }
+        }
+
+        let blockhash = cachedBlockhash
+        if (navigator.onLine) {
+          try {
+            const fresh = await connection.getLatestBlockhash('confirmed')
+            blockhash = fresh.blockhash
+            setCachedBlockhash(fresh.blockhash)
+          } catch {
+            // Fall back to cached blockhash if RPC fails
+          }
+        }
+        if (!blockhash) {
+          return {
+            ok: false,
+            message: 'No cached Devnet blockhash available yet. Refresh your wallet once while online.',
+          }
+        }
+
+        const fromPubkey = new PublicKey(account.address)
+        const tx = new Transaction({
+          feePayer: fromPubkey,
+          recentBlockhash: blockhash,
+        }).add(SystemProgram.transfer({ fromPubkey, toPubkey, lamports }))
+
+        const unsignedBytes = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
+        const [signed] = await signOnly.signTransaction({
+          transaction: unsignedBytes,
+          account,
+          chain: 'solana:devnet',
+        })
+
+        const base64 = bytesToBase64(signed.signedTransaction)
         return {
           ok: true,
-          message: `Sent ${solAmount} SOL on Solana Devnet.`,
+          message: 'Transaction signed! Have any online relayer scan this QR to broadcast on Solana Devnet.',
+          base64,
+          payload: `skulplug-relay:${base64}`,
+          from: fromPubkey.toBase58(),
+          to: toPubkey.toBase58(),
+          amountSol: solAmount,
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Failed to sign transaction for relay.',
+        }
+      }
+    },
+    [address, cachedBlockhash, ensureAuthorizedAccount],
+  )
+
+  /**
+   * Decodes a scanned/pasted `skulplug-relay:<base64>` (or raw base64 Solana tx)
+   * so the online relayer can verify sender, recipient, and SOL amount before broadcasting.
+   */
+  const inspectRelayPayload = useCallback((raw: string): DecodedRelayTx | null => {
+    try {
+      const cleaned = raw.trim().replace(/^skulplug-relay:/i, '')
+      if (!cleaned) return null
+      const rawBytes = base64ToBytes(cleaned)
+      const tx = Transaction.from(rawBytes)
+      const transferIx = tx.instructions.find((ix) => ix.programId.equals(SystemProgram.programId))
+      const from =
+        tx.feePayer?.toBase58() ?? transferIx?.keys[0]?.pubkey.toBase58() ?? 'Unknown sender'
+      const to = transferIx?.keys[1]?.pubkey.toBase58() ?? 'Unknown recipient'
+
+      let amountSol = 0
+      if (transferIx && transferIx.data.length >= 12) {
+        const view = new DataView(
+          transferIx.data.buffer,
+          transferIx.data.byteOffset,
+          transferIx.data.byteLength,
+        )
+        const lamportsLow = view.getUint32(4, true)
+        const lamportsHigh = view.getUint32(8, true)
+        const totalLamports = lamportsLow + lamportsHigh * 2 ** 32
+        amountSol = totalLamports / LAMPORTS_PER_SOL
+      }
+
+      const hasSignature = tx.signatures.some((s) => s.signature && s.signature.some((b) => b !== 0))
+
+      return {
+        base64: cleaned,
+        rawBytes,
+        from,
+        to,
+        amountSol,
+        recentBlockhash: tx.recentBlockhash ?? '',
+        hasSignature,
+      }
+    } catch {
+      return null
+    }
+  }, [])
+
+  /**
+   * Online relayer broadcasts a scanned offline-signed Solana transaction directly to Solana Devnet!
+   * Does NOT even require the relayer to sign anything — the payer already signed it offline!
+   */
+  const broadcastRelayPayload = useCallback(
+    async (raw: string): Promise<TxResult> => {
+      if (!navigator.onLine) {
+        return { ok: false, message: 'Relayer device must be online to broadcast to Solana Devnet.' }
+      }
+      const decoded = inspectRelayPayload(raw)
+      if (!decoded || !decoded.hasSignature) {
+        return { ok: false, message: 'Invalid or unsigned Solana relay payload.' }
+      }
+      try {
+        const signature = await connection.sendRawTransaction(decoded.rawBytes, {
+          skipPreflight: false,
+          preflightCommitment: 'confirmed',
+        })
+        await connection.confirmTransaction(signature, 'confirmed')
+        if (address) void refreshBalance(address)
+        return {
+          ok: true,
+          message: `Relayed ${decoded.amountSol} SOL to Solana Devnet!`,
           signature,
         }
       } catch (err) {
         return {
           ok: false,
-          message: err instanceof Error ? err.message : 'Transaction failed on Solana Devnet.',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Solana Devnet rejected this transaction (blockhash may have expired or insufficient SOL).',
         }
       }
     },
-    [address, mode, walletName, refreshBalance],
+    [address, inspectRelayPayload, refreshBalance],
   )
 
   const clearError = useCallback(() => setError(''), [])
@@ -531,74 +764,51 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     () => ({
       address,
       walletName,
-      mode,
       connected: Boolean(address),
       connecting,
       refreshing,
       solBalance,
-      onChainUsdcBalance,
+      usdcBalance,
+      lastUpdated,
+      cachedBlockhash,
       signatures,
       detectedWallets,
       error,
       clearError,
-      connectStandardWallet,
-      connectLocalDevnetWallet,
+      connectWallet,
       disconnect,
       refreshBalance,
       requestDevnetAirdrop,
       sendDevnetSol,
+      signSolTxForRelay,
+      inspectRelayPayload,
+      broadcastRelayPayload,
     }),
     [
       address,
       walletName,
-      mode,
       connecting,
       refreshing,
       solBalance,
-      onChainUsdcBalance,
+      usdcBalance,
+      lastUpdated,
+      cachedBlockhash,
       signatures,
       detectedWallets,
       error,
       clearError,
-      connectStandardWallet,
-      connectLocalDevnetWallet,
+      connectWallet,
       disconnect,
       refreshBalance,
       requestDevnetAirdrop,
       sendDevnetSol,
+      signSolTxForRelay,
+      inspectRelayPayload,
+      broadcastRelayPayload,
     ],
   )
 
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>
-}
-
-// Minimal RFC base58 encoder for Solana transaction signatures
-const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-function encodeBase58(bytes: Uint8Array): string {
-  const digits = [0]
-  for (let i = 0; i < bytes.length; i++) {
-    let carry = bytes[i]
-    for (let j = 0; j < digits.length; j++) {
-      carry += digits[j] << 8
-      digits[j] = carry % 58
-      carry = (carry / 58) | 0
-    }
-    while (carry > 0) {
-      digits.push(carry % 58)
-      carry = (carry / 58) | 0
-    }
-  }
-  let leadingZeros = ''
-  for (let i = 0; i < bytes.length && bytes[i] === 0; i++) {
-    leadingZeros += '1'
-  }
-  return (
-    leadingZeros +
-    digits
-      .reverse()
-      .map((d) => BASE58_ALPHABET[d])
-      .join('')
-  )
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

@@ -7,11 +7,12 @@ import {
   MapPin,
   Palette,
   Plus,
+  Store,
   Wind,
 } from 'lucide-react'
 import { useDashboard } from '../store'
 import type { CampusLocation, Listing, ListingCategory } from '../types'
-import { CATEGORY_STYLES, formatNgnFromUsdc, formatUsdc } from '../utils'
+import { CATEGORY_STYLES, formatSolWithUnit } from '../utils'
 
 const ALL_CATEGORIES: ('All' | ListingCategory)[] = [
   'All',
@@ -46,16 +47,20 @@ export function MarketplaceGrid({
   onSelectListing: (listing: Listing) => void
   onOpenNewListing: () => void
 }) {
-  const { listings, searchQuery, setSearchQuery } = useDashboard()
+  const { listings, loadingData, searchQuery, setSearchQuery } = useDashboard()
   const [selectedCategory, setSelectedCategory] = useState<'All' | ListingCategory>('All')
   const [campusFilter, setCampusFilter] = useState<'All' | CampusLocation>('All')
 
   const categoryPills = mode === 'services' ? SERVICE_CATEGORIES : ALL_CATEGORIES
 
+  const baseListings = useMemo(
+    () => (mode === 'services' ? listings.filter((item) => item.isService) : listings),
+    [listings, mode],
+  )
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return listings.filter((item) => {
-      if (mode === 'services' && !item.isService) return false
+    return baseListings.filter((item) => {
       if (selectedCategory !== 'All' && item.category !== selectedCategory) return false
       if (campusFilter !== 'All' && item.campus !== campusFilter) return false
       if (
@@ -69,7 +74,7 @@ export function MarketplaceGrid({
       }
       return true
     })
-  }, [listings, mode, selectedCategory, campusFilter, searchQuery])
+  }, [baseListings, selectedCategory, campusFilter, searchQuery])
 
   return (
     <section className="space-y-4">
@@ -80,12 +85,12 @@ export function MarketplaceGrid({
           </h2>
           {mode === 'services' && (
             <p className="mt-0.5 text-xs text-muted">
-              Book verified student tutors, designers, and campus services with escrow protection.
+              Book verified student tutors, designers, and campus services with Solana escrow protection.
             </p>
           )}
         </div>
         <span className="text-xs font-medium text-muted">
-          {filtered.length} listing{filtered.length === 1 ? '' : 's'} near FUTMinna
+          {filtered.length} listing{filtered.length === 1 ? '' : 's'}
         </span>
       </div>
 
@@ -130,7 +135,24 @@ export function MarketplaceGrid({
         </div>
       </div>
 
-      {filtered.length > 0 ? (
+      {loadingData && listings.length === 0 ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map((idx) => (
+            <div
+              key={idx}
+              className="animate-pulse rounded-[20px] border border-border bg-white p-3.5"
+            >
+              <div className="h-[116px] w-full rounded-[14px] bg-slate-100" />
+              <div className="mt-3 h-3 w-16 rounded bg-slate-100" />
+              <div className="mt-2 h-4 w-3/4 rounded bg-slate-100" />
+              <div className="mt-5 flex items-center justify-between border-t border-border/70 pt-2.5">
+                <div className="h-4 w-20 rounded bg-slate-100" />
+                <div className="h-5 w-16 rounded-full bg-slate-100" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : filtered.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((listing) => {
             const isWarmDorm =
@@ -153,7 +175,7 @@ export function MarketplaceGrid({
                     {listing.campus}
                   </span>
                   {listing.isMine && (
-                    <span className="absolute right-2.5 top-2.5 rounded-full bg-plug-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                    <span className="absolute right-2.5 top-2.5 rounded-full bg-plug-600 px-2.5 py-0.5 text-[10px] font-semibold text-white">
                       Yours
                     </span>
                   )}
@@ -169,16 +191,11 @@ export function MarketplaceGrid({
                   {listing.title}
                 </h3>
 
-                <div className="mt-3 flex items-end justify-between border-t border-border/70 pt-2.5">
-                  <div>
-                    <p className="text-[13.5px] font-bold text-ink">
-                      {formatUsdc(listing.priceUsdc)}
-                    </p>
-                    <p className="text-[11px] text-muted">
-                      {formatNgnFromUsdc(listing.priceUsdc)}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-[#f3f5f9] px-2.5 py-1 text-[11px] font-medium text-muted">
+                <div className="mt-3 flex items-end justify-between gap-2 border-t border-border/70 pt-2.5">
+                  <p className="text-[14px] font-bold text-ink">
+                    {formatSolWithUnit(listing.priceSol)}
+                  </p>
+                  <span className="truncate rounded-full bg-[#f3f5f9] px-2.5 py-1 text-[11px] font-medium text-muted">
                     {listing.sellerHandle}
                   </span>
                 </div>
@@ -186,11 +203,31 @@ export function MarketplaceGrid({
             )
           })}
         </div>
+      ) : listings.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-[20px] border border-dashed border-border bg-white px-6 py-12 text-center">
+          <div className="flex size-11 items-center justify-center rounded-2xl bg-plug-50 text-plug-600">
+            <Store size={22} />
+          </div>
+          <p className="mt-3 font-display text-base font-bold text-ink">
+            No campus listings yet
+          </p>
+          <p className="mt-1 max-w-sm text-xs text-muted">
+            Publish the first real listing on campus — textbooks, electronics, dorm gear, or student services priced in SOL.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenNewListing}
+            className="mt-4 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-plug-600 px-4 text-xs font-semibold text-white hover:bg-plug-700"
+          >
+            <Plus size={14} />
+            Post Listing
+          </button>
+        </div>
       ) : (
         <div className="flex flex-col items-center justify-center rounded-[20px] border border-dashed border-border bg-white px-6 py-12 text-center">
           <p className="font-display text-base font-bold text-ink">No matching campus listings</p>
           <p className="mt-1 max-w-sm text-xs text-muted">
-            Try clearing your filters or post a new item or service for FUTMinna students.
+            Try clearing your filters or publish a new item or service for campus students.
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
             <button
@@ -210,7 +247,7 @@ export function MarketplaceGrid({
               className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-plug-600 px-4 text-xs font-semibold text-white hover:bg-plug-700"
             >
               <Plus size={14} />
-              New Listing
+              Post Listing
             </button>
           </div>
         </div>

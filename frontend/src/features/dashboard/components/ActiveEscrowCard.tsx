@@ -1,6 +1,7 @@
-import { BookOpen, CheckCircle2, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
+import { BookOpen, CheckCircle2, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useDashboard } from '../store'
-import { formatNgnFromUsdc, formatUsdc } from '../utils'
+import { explorerTxUrl, formatRelativeDate, formatSolWithUnit } from '../utils'
 
 const ESCROW_STEPS = [
   { step: 1, label: '1. Listed' },
@@ -10,9 +11,20 @@ const ESCROW_STEPS = [
 ] as const
 
 export function ActiveEscrowCard({ onViewAll }: { onViewAll: () => void }) {
-  const { escrows, confirmEscrowPickup, setActiveTab } = useDashboard()
+  const { escrows, confirmEscrowPickup } = useDashboard()
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
+
   const activeEscrows = escrows.filter((e) => e.status === 'active')
   const primary = activeEscrows[0]
+
+  const handleConfirm = async (id: string) => {
+    setConfirmingId(id)
+    try {
+      await confirmEscrowPickup(id)
+    } finally {
+      setConfirmingId(null)
+    }
+  }
 
   return (
     <section className="rounded-[22px] border border-border bg-white p-5 shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
@@ -32,14 +44,14 @@ export function ActiveEscrowCard({ onViewAll }: { onViewAll: () => void }) {
           onClick={onViewAll}
           className="cursor-pointer text-xs font-semibold text-plug-600 transition-colors hover:text-plug-700 hover:underline"
         >
-          View all
+          View Escrows
         </button>
       </div>
 
       {primary ? (
         <div className="space-y-4">
           <div className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-[#fbfcfe] p-4 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3.5 min-w-0">
               <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#fff2e8] text-plug-600">
                 <BookOpen size={20} />
               </div>
@@ -47,20 +59,40 @@ export function ActiveEscrowCard({ onViewAll }: { onViewAll: () => void }) {
                 <p className="truncate font-display text-[15px] font-bold text-ink">
                   {primary.title}
                 </p>
-                <p className="mt-0.5 text-xs text-muted">
-                  <span className="font-semibold text-body">{formatUsdc(primary.amountUsdc)}</span> (
-                  {formatNgnFromUsdc(primary.amountUsdc)}) • Seller:{' '}
-                  <span className="font-medium text-body">{primary.sellerHandle}</span>
-                </p>
+                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                  <span className="font-semibold text-body">
+                    {formatSolWithUnit(primary.amountSol)}
+                  </span>
+                  <span>•</span>
+                  <span>
+                    Seller: <span className="font-medium text-body">{primary.sellerHandle}</span>
+                  </span>
+                  <span>•</span>
+                  <span>{primary.campus}</span>
+                  <span>•</span>
+                  <span>{formatRelativeDate(primary.createdAt)}</span>
+                </div>
+                {primary.txSignature && (
+                  <a
+                    href={explorerTxUrl(primary.txSignature)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-plug-600 hover:underline"
+                  >
+                    Devnet Receipt <ExternalLink size={11} />
+                  </a>
+                )}
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => confirmEscrowPickup(primary.id)}
-              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-plug-600/40 bg-white px-4 text-xs font-semibold text-plug-600 transition-colors hover:bg-plug-600 hover:text-white"
+              disabled={confirmingId === primary.id}
+              onClick={() => void handleConfirm(primary.id)}
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-plug-600/40 bg-white px-4 text-xs font-semibold text-plug-600 transition-colors hover:bg-plug-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Confirm Pickup
+              <CheckCircle2 size={14} />
+              {confirmingId === primary.id ? 'Releasing…' : 'Confirm Pickup'}
             </button>
           </div>
 
@@ -98,19 +130,18 @@ export function ActiveEscrowCard({ onViewAll }: { onViewAll: () => void }) {
       ) : (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-[#fbfcfe] px-4 py-7 text-center">
           <div className="flex size-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-            <CheckCircle2 size={20} />
+            <ShieldCheck size={20} />
           </div>
-          <p className="mt-2.5 text-sm font-semibold text-ink">No pending escrows</p>
+          <p className="mt-2.5 text-sm font-semibold text-ink">No active escrows</p>
           <p className="mt-0.5 max-w-xs text-xs text-muted">
-            Buy any textbook, dorm gear, or tutoring gig with built-in Solana escrow protection.
+            Fund an item from the campus marketplace or create a direct Solana Devnet escrow.
           </p>
           <button
             type="button"
-            onClick={() => setActiveTab('marketplace')}
-            className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-plug-50 px-3.5 py-1.5 text-xs font-semibold text-plug-700 hover:bg-plug-100"
+            onClick={onViewAll}
+            className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-plug-50 px-4 py-1.5 text-xs font-semibold text-plug-700 transition-colors hover:bg-plug-100"
           >
-            <ShieldCheck size={14} />
-            Explore protected listings
+            View Escrows
           </button>
         </div>
       )}

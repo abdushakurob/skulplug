@@ -8,1143 +8,1162 @@ import {
   type ReactNode,
 } from 'react'
 import { useAuth } from '@/lib/AuthContext'
+import { supabase } from '@/lib/useAuth'
+import { useWallet } from '@/lib/wallet'
 import type {
-  ActivityItem,
   BusinessOrder,
   CampusLocation,
   DashboardTab,
   EscrowItem,
   Listing,
   ListingCategory,
-  NotificationItem,
-  OfflineQueueItem,
+  OfflinePaymentItem,
   SplitBill,
   ToastMessage,
   UserProfile,
 } from './types'
-import { formatTimeNow } from './utils'
+import { explorerTxUrl, isValidSolanaAddress } from './utils'
 
-const STATE_STORAGE_KEY = 'skulplug_dashboard_state_v1'
+const LOCAL_CACHE_PREFIX = 'skulplug_real_user_data_v1_'
 
-interface PersistedDashboardState {
-  usdcBalance: number
-  offlineReserveUsdc: number
-  businessMode: boolean
-  isOfflineSimulated: boolean
-  profile: UserProfile
+interface LocalFallbackData {
   listings: Listing[]
   escrows: EscrowItem[]
-  offlineQueue: OfflineQueueItem[]
-  activities: ActivityItem[]
   splitBills: SplitBill[]
+  offlinePayments: OfflinePaymentItem[]
   businessOrders: BusinessOrder[]
-  notifications: NotificationItem[]
 }
 
-const DEFAULT_LISTINGS: Listing[] = [
-  {
-    id: 'lst-1',
-    title: 'MTH 201 Past Questions & Notes',
-    category: 'Textbooks',
-    campus: 'Gidan Kwano',
-    priceUsdc: 1.5,
-    sellerHandle: '@aminu_csc',
-    sellerName: 'Aminu S.',
-    description:
-      'Complete bound past questions (2018–2025) with worked solutions for MTH 201 Linear Algebra & Differential Equations. Clean pages, pickup at Library entrance.',
-    isService: false,
-    createdAt: '2 hours ago',
-  },
-  {
-    id: 'lst-2',
-    title: 'HP 65W USB-C Laptop Charger',
-    category: 'Electronics',
-    campus: 'Bosso',
-    priceUsdc: 12.0,
-    sellerHandle: '@sadiq_tech',
-    sellerName: 'Sadiq M.',
-    description:
-      'Original HP 65W USB-C power adapter. Tested on EliteBook and Dell XPS. Includes 3-day campus escrow verification guarantee.',
-    isService: false,
-    createdAt: '4 hours ago',
-  },
-  {
-    id: 'lst-3',
-    title: '300L CSC Exam Tutoring (2 hrs)',
-    category: 'Tutoring',
-    campus: 'Gidan Kwano',
-    priceUsdc: 4.0,
-    sellerHandle: '@zainab_dev',
-    sellerName: 'Zainab K.',
-    description:
-      '1-on-1 or small group crash course covering Data Structures, Algorithms, and Operating Systems before exams. Flexible slots at SEET Hub.',
-    isService: true,
-    createdAt: 'Yesterday',
-  },
-  {
-    id: 'lst-4',
-    title: 'UI/UX Flyer & Poster Design',
-    category: 'Design gigs',
-    campus: 'Gidan Kwano',
-    priceUsdc: 6.5,
-    sellerHandle: '@ufid_studio',
-    sellerName: 'Ufid Studio',
-    description:
-      'High-resolution event flyers, department dinner banners, or hackathon pitch decks delivered in 24 hours with 2 revisions included.',
-    isService: true,
-    createdAt: 'Yesterday',
-  },
-  {
-    id: 'lst-5',
-    title: 'Standing Rechargeable Fan',
-    category: 'Dorm gear',
-    campus: 'Bosso',
-    priceUsdc: 18.0,
-    sellerHandle: '@kemi_hostel',
-    sellerName: 'Kemi O.',
-    description:
-      '16-inch rechargeable standing fan with dual battery and USB charging port. Lasts 10+ hours overnight during power outages.',
-    isService: false,
-    createdAt: '2 days ago',
-  },
-  {
-    id: 'lst-6',
-    title: 'Engineering Drawing Board',
-    category: 'Dorm gear',
-    campus: 'Gidan Kwano',
-    priceUsdc: 7.5,
-    sellerHandle: '@musa_mech',
-    sellerName: 'Musa A.',
-    description:
-      'A2 drawing board with T-square and set squares in great condition. Ideal for 100L/200L Engineering & Architecture students.',
-    isService: false,
-    createdAt: '3 days ago',
-  },
-]
-
-const DEFAULT_ESCROWS: EscrowItem[] = [
-  {
-    id: 'esc-1',
-    title: 'CSC 301 Data Structures Textbook',
-    amountUsdc: 3.0,
-    sellerHandle: '@tunde_gk',
-    buyerHandle: '@ibrahim_d',
-    campus: 'Gidan Kwano',
-    step: 3,
-    status: 'active',
-    createdAt: 'Today, 11:40 AM',
-  },
-]
-
-const DEFAULT_OFFLINE_QUEUE: OfflineQueueItem[] = [
-  {
-    id: 'off-1',
-    merchant: 'Campus Print Shop',
-    location: 'GK Gate',
-    amountUsdc: 2.5,
-    method: 'QR Signed',
-    createdAt: 'Today, 9:05 AM',
-    status: 'queued',
-  },
-  {
-    id: 'off-2',
-    merchant: 'Cafeteria 2',
-    location: 'Gidan Kwano',
-    amountUsdc: 1.2,
-    method: 'QR Signed',
-    createdAt: 'Today, 12:20 PM',
-    status: 'queued',
-  },
-]
-
-const DEFAULT_ACTIVITIES: ActivityItem[] = [
-  {
-    id: 'act-1',
-    title: 'Payment received • @fatim...',
-    subtitle: 'Today, 2:14 PM',
-    timestamp: 'Today, 2:14 PM',
-    amountUsdc: 12.0,
-    type: 'received',
-  },
-  {
-    id: 'act-2',
-    title: 'Escrow funded • CSC 301 Bo...',
-    subtitle: 'Today, 11:40 AM',
-    timestamp: 'Today, 11:40 AM',
-    amountUsdc: -3.0,
-    type: 'escrow',
-  },
-  {
-    id: 'act-3',
-    title: 'Offline QR • Campus Print Sh...',
-    subtitle: 'Today, 9:05 AM',
-    timestamp: 'Today, 9:05 AM',
-    amountUsdc: -2.5,
-    type: 'offline',
-  },
-  {
-    id: 'act-4',
-    title: 'Split Bill settled • Hostel Wi-Fi',
-    subtitle: 'Yesterday, 6:30 PM',
-    timestamp: 'Yesterday, 6:30 PM',
-    amountUsdc: 4.5,
-    type: 'split',
-  },
-  {
-    id: 'act-5',
-    title: 'Tutoring session • @david_e...',
-    subtitle: 'Nov 26, 4:15 PM',
-    timestamp: 'Nov 26, 4:15 PM',
-    amountUsdc: -4.0,
-    type: 'sent',
-  },
-]
-
-const DEFAULT_SPLIT_BILLS: SplitBill[] = [
-  {
-    id: 'spl-1',
-    title: 'Room 204 Hostel Wi-Fi & Light Bill',
-    category: 'Utilities',
-    totalUsdc: 20.0,
-    createdBy: '@ibrahim_d',
-    createdAt: 'Today, 10:15 AM',
-    status: 'open',
-    participants: [
-      { id: 'p-1', name: 'Ibrahim D. (You)', handle: '@ibrahim_d', shareUsdc: 5.0, paid: true, isMe: true },
-      { id: 'p-2', name: 'Tunde O.', handle: '@tunde_gk', shareUsdc: 5.0, paid: true },
-      { id: 'p-3', name: 'Sadiq M.', handle: '@sadiq_tech', shareUsdc: 5.0, paid: false },
-      { id: 'p-4', name: 'Musa A.', handle: '@musa_mech', shareUsdc: 5.0, paid: false },
-    ],
-  },
-  {
-    id: 'spl-2',
-    title: 'CSC 301 Group Project Printing',
-    category: 'Academics',
-    totalUsdc: 9.0,
-    createdBy: '@zainab_dev',
-    createdAt: 'Yesterday, 3:45 PM',
-    status: 'open',
-    participants: [
-      { id: 'p-5', name: 'Zainab K.', handle: '@zainab_dev', shareUsdc: 3.0, paid: true },
-      { id: 'p-6', name: 'Ibrahim D. (You)', handle: '@ibrahim_d', shareUsdc: 3.0, paid: false, isMe: true },
-      { id: 'p-7', name: 'Aminu S.', handle: '@aminu_csc', shareUsdc: 3.0, paid: true },
-    ],
-  },
-]
-
-const DEFAULT_BUSINESS_ORDERS: BusinessOrder[] = [
-  {
-    id: 'ord-1',
-    customerHandle: '@fatima_b',
-    itemSummary: 'Spiral Binding + 40pg Print',
-    amountUsdc: 2.2,
-    channel: 'Counter QR',
-    status: 'paid',
-    createdAt: '12 mins ago',
-  },
-  {
-    id: 'ord-2',
-    customerHandle: '@david_eng',
-    itemSummary: 'Lab Manual Photocopy (x2)',
-    amountUsdc: 1.5,
-    channel: 'Offline QR',
-    status: 'pending',
-    createdAt: '28 mins ago',
-  },
-  {
-    id: 'ord-3',
-    customerHandle: '@chidi_arc',
-    itemSummary: 'A2 Color Plotter Print',
-    amountUsdc: 3.8,
-    channel: 'Counter QR',
-    status: 'fulfilled',
-    createdAt: '1 hour ago',
-  },
-]
-
-const DEFAULT_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'not-1',
-    title: 'Escrow ready for pickup',
-    detail: 'CSC 301 Data Structures Textbook is in escrow with @tunde_gk. Confirm pickup when you meet.',
-    time: '18m ago',
-    read: false,
-    tone: 'warning',
-  },
-  {
-    id: 'not-2',
-    title: 'Payment received (+12.00 USDC)',
-    detail: '@fatima_b sent 12.00 USDC to your SkulPlug wallet on Solana Devnet.',
-    time: '2h ago',
-    read: false,
-    tone: 'success',
-  },
-  {
-    id: 'not-3',
-    title: '2 Offline QR receipts queued',
-    detail: '3.70 USDC locked from Offline Reserve and ready to settle on Devnet.',
-    time: '4h ago',
-    read: true,
-    tone: 'info',
-  },
-]
-
-function makeDefaultState(userEmail?: string | null, metaName?: string | null): PersistedDashboardState {
-  const derivedName =
-    metaName?.trim() ||
-    (userEmail
-      ? userEmail
-          .split('@')[0]
-          .replace(/[._-]+/g, ' ')
-          .replace(/\b\w/g, (c) => c.toUpperCase())
-      : 'Ibrahim Danjuma')
-
-  const derivedHandle =
-    '@' +
-    derivedName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_|_$/g, '')
-      .slice(0, 14)
-
-  return {
-    usdcBalance: 125.0,
-    offlineReserveUsdc: 15.0,
-    businessMode: false,
-    isOfflineSimulated: false,
-    profile: {
-      fullName: derivedName || 'Ibrahim Danjuma',
-      handle: derivedHandle || '@ibrahim_d',
-      university: 'FUTMinna',
-      campusShort: 'GK',
-      campus: 'Gidan Kwano',
-      department: '300L Computer Science',
-    },
-    listings: DEFAULT_LISTINGS,
-    escrows: DEFAULT_ESCROWS,
-    offlineQueue: DEFAULT_OFFLINE_QUEUE,
-    activities: DEFAULT_ACTIVITIES,
-    splitBills: DEFAULT_SPLIT_BILLS,
-    businessOrders: DEFAULT_BUSINESS_ORDERS,
-    notifications: DEFAULT_NOTIFICATIONS,
-  }
+const EMPTY_DATA: LocalFallbackData = {
+  listings: [],
+  escrows: [],
+  splitBills: [],
+  offlinePayments: [],
+  businessOrders: [],
 }
 
-function loadState(userEmail?: string | null, metaName?: string | null): PersistedDashboardState {
+function readLocalCache(userId: string): LocalFallbackData {
   try {
-    const raw = localStorage.getItem(STATE_STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PersistedDashboardState>
-      const fallback = makeDefaultState(userEmail, metaName)
-      return {
-        ...fallback,
-        ...parsed,
-        profile: { ...fallback.profile, ...(parsed.profile ?? {}) },
-      }
+    const raw = localStorage.getItem(LOCAL_CACHE_PREFIX + userId)
+    if (!raw) return EMPTY_DATA
+    const parsed = JSON.parse(raw) as Partial<LocalFallbackData>
+    return {
+      listings: Array.isArray(parsed.listings) ? parsed.listings : [],
+      escrows: Array.isArray(parsed.escrows) ? parsed.escrows : [],
+      splitBills: Array.isArray(parsed.splitBills) ? parsed.splitBills : [],
+      offlinePayments: Array.isArray(parsed.offlinePayments) ? parsed.offlinePayments : [],
+      businessOrders: Array.isArray(parsed.businessOrders) ? parsed.businessOrders : [],
     }
   } catch {
-    // Fallback to default state
+    return EMPTY_DATA
   }
-  return makeDefaultState(userEmail, metaName)
 }
 
-interface DashboardContextValue extends PersistedDashboardState {
+function writeLocalCache(userId: string, data: LocalFallbackData) {
+  try {
+    localStorage.setItem(LOCAL_CACHE_PREFIX + userId, JSON.stringify(data))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function deriveProfileFromUser(
+  user: {
+    email?: string
+    user_metadata?: Record<string, unknown>
+  } | null,
+): UserProfile {
+  const meta = user?.user_metadata ?? {}
+  const fallbackName = user?.email
+    ? user.email
+        .split('@')[0]
+        .replace(/[._-]+/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+    : ''
+  const fullName = String(meta.full_name || meta.name || fallbackName || 'Campus User')
+  const rawHandle = String(
+    meta.handle ||
+      fullName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_|_$/g, '')
+        .slice(0, 16) ||
+      'student',
+  )
+  return {
+    fullName,
+    handle: rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`,
+    university: String(meta.university || 'FUTMinna'),
+    campus: (meta.campus === 'Bosso' ? 'Bosso' : 'Gidan Kwano') as CampusLocation,
+    department: String(meta.department || ''),
+    businessMode: Boolean(meta.business_mode),
+    offlineReserveSol: typeof meta.offline_reserve_sol === 'number' ? meta.offline_reserve_sol : 0.5,
+  }
+}
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    Boolean(error.message?.toLowerCase().includes('could not find the table')) ||
+    Boolean(error.message?.toLowerCase().includes('does not exist'))
+  )
+}
+
+interface DashboardContextValue {
   activeTab: DashboardTab
   setActiveTab: (tab: DashboardTab) => void
   searchQuery: string
   setSearchQuery: (q: string) => void
+  loadingData: boolean
+  supabaseTablesReady: boolean
+  isOnline: boolean
+  profile: UserProfile
+  listings: Listing[]
+  escrows: EscrowItem[]
+  splitBills: SplitBill[]
+  offlinePayments: OfflinePaymentItem[]
+  businessOrders: BusinessOrder[]
+  pendingOfflineCount: number
+  queuedOfflineTotalSol: number
   toasts: ToastMessage[]
   dismissToast: (id: string) => void
-  pushToast: (title: string, description?: string, tone?: ToastMessage['tone']) => void
-  unreadNotifications: number
-  pendingOfflineCount: number
-  queuedOfflineTotal: number
+  pushToast: (
+    title: string,
+    description?: string,
+    tone?: ToastMessage['tone'],
+    explorerUrl?: string,
+  ) => void
+  reloadData: () => Promise<void>
   publishListing: (input: {
     title: string
     category: ListingCategory
     campus: CampusLocation
-    priceUsdc: number
+    priceSol: number
     description: string
-  }) => void
-  deleteListing: (id: string) => void
-  buyListingWithEscrow: (listing: Listing) => boolean
+  }) => Promise<boolean>
+  deleteListing: (id: string) => Promise<void>
+  buyListingWithEscrow: (listing: Listing) => Promise<boolean>
   createCustomEscrow: (input: {
     title: string
     sellerHandle: string
-    amountUsdc: number
+    sellerWallet: string
+    amountSol: number
     campus: CampusLocation
-  }) => boolean
-  confirmEscrowPickup: (escrowId: string) => void
-  cancelEscrow: (escrowId: string) => void
-  disputeEscrow: (escrowId: string) => void
-  sendCampusUsdc: (recipient: string, amountUsdc: number, memo: string) => boolean
-  recordOnChainSolSend: (recipient: string, solAmount: number, signature: string) => void
-  receiveIncomingPayment: (fromHandle: string, amountUsdc: number, memo: string) => void
-  queueOfflinePayment: (merchant: string, location: string, amountUsdc: number) => boolean
-  settleOfflineItem: (id: string) => void
-  settleAllOffline: () => void
-  updateOfflineReserve: (nextReserve: number) => void
-  toggleOfflineSimulation: () => void
+  }) => Promise<boolean>
+  confirmEscrowPickup: (escrowId: string) => Promise<void>
+  cancelEscrow: (escrowId: string) => Promise<void>
+  disputeEscrow: (escrowId: string) => Promise<void>
+  queueOfflinePayment: (input: {
+    recipientWallet: string
+    merchant: string
+    location: string
+    amountSol: number
+    memo: string
+  }) => Promise<OfflinePaymentItem | null>
+  settleOfflinePayment: (id: string) => Promise<boolean>
+  settleAllOfflinePayments: () => Promise<void>
+  removeOfflinePayment: (id: string) => Promise<void>
   createSplitBill: (input: {
     title: string
     category: string
-    totalUsdc: number
+    totalSol: number
     participantHandles: string[]
-  }) => void
-  payMySplitShare: (billId: string) => boolean
-  markParticipantPaid: (billId: string, participantId: string) => void
-  settleSplitBill: (billId: string) => void
-  toggleBusinessMode: () => void
-  createBusinessCharge: (itemSummary: string, amountUsdc: number, customerHandle: string) => void
-  completeBusinessOrder: (orderId: string) => void
-  markAllNotificationsRead: () => void
-  updateProfile: (patch: Partial<UserProfile>) => void
-  resetDemoData: () => void
+  }) => Promise<boolean>
+  payMySplitShare: (billId: string) => Promise<boolean>
+  markParticipantPaid: (billId: string, participantId: string) => Promise<void>
+  settleSplitBill: (billId: string) => Promise<void>
+  createBusinessOrder: (input: {
+    itemSummary: string
+    amountSol: number
+    customerHandle: string
+    channel: 'Counter QR' | 'Offline QR'
+    txSignature?: string
+  }) => Promise<void>
+  fulfillBusinessOrder: (orderId: string) => Promise<void>
+  toggleBusinessMode: () => Promise<void>
+  updateProfile: (patch: Partial<UserProfile>) => Promise<void>
 }
 
 const DashboardContext = createContext<DashboardContextValue | null>(null)
 
 export function DashboardProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
-  const metaName =
-    (user?.user_metadata?.full_name as string | undefined) ||
-    (user?.user_metadata?.name as string | undefined) ||
-    null
+  const wallet = useWallet()
 
-  const [state, setState] = useState<PersistedDashboardState>(() => loadState(user?.email, metaName))
+  const userId = user?.id ?? ''
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview')
   const [searchQuery, setSearchQuery] = useState('')
-  const [toasts, setToasts] = useState<ToastMessage[]>([])
+  const [loadingData, setLoadingData] = useState(true)
+  const [supabaseTablesReady, setSupabaseTablesReady] = useState(false)
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  )
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(state))
-    } catch {
-      // Ignore storage errors
-    }
-  }, [state])
+  const [profile, setProfile] = useState<UserProfile>(() => deriveProfileFromUser(user))
+  const [listings, setListings] = useState<Listing[]>([])
+  const [escrows, setEscrows] = useState<EscrowItem[]>([])
+  const [splitBills, setSplitBills] = useState<SplitBill[]>([])
+  const [offlinePayments, setOfflinePayments] = useState<OfflinePaymentItem[]>([])
+  const [businessOrders, setBusinessOrders] = useState<BusinessOrder[]>([])
+  const [toasts, setToasts] = useState<ToastMessage[]>([])
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
   const pushToast = useCallback(
-    (title: string, description?: string, tone: ToastMessage['tone'] = 'success') => {
+    (
+      title: string,
+      description?: string,
+      tone: ToastMessage['tone'] = 'success',
+      explorerUrl?: string,
+    ) => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-      setToasts((prev) => [...prev.slice(-3), { id, title, description, tone }])
+      setToasts((prev) => [...prev.slice(-3), { id, title, description, tone, explorerUrl }])
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id))
-      }, 4200)
+      }, 5000)
     },
     [],
   )
 
+  // Real browser online/offline detection
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true)
+      pushToast('Back online', 'You can now settle any queued offline QR payments on Solana Devnet.', 'info')
+    }
+    const onOffline = () => {
+      setIsOnline(false)
+      pushToast(
+        'Offline mode detected',
+        'You can still sign and queue Offline QR payment vouchers.',
+        'info',
+      )
+    }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [pushToast])
+
+  // Keep profile synced when Supabase user changes
+  useEffect(() => {
+    setProfile(deriveProfileFromUser(user))
+  }, [user])
+
+  // Persist connected wallet address in Supabase user_metadata so it follows the user
+  useEffect(() => {
+    if (!user || !wallet.address) return
+    if (user.user_metadata?.wallet_address === wallet.address) return
+    void supabase.auth.updateUser({ data: { wallet_address: wallet.address } }).catch(() => undefined)
+  }, [user, wallet.address])
+
+  const persistLocal = useCallback(
+    (next: Partial<LocalFallbackData>) => {
+      if (!userId) return
+      const merged: LocalFallbackData = {
+        listings: next.listings ?? listings,
+        escrows: next.escrows ?? escrows,
+        splitBills: next.splitBills ?? splitBills,
+        offlinePayments: next.offlinePayments ?? offlinePayments,
+        businessOrders: next.businessOrders ?? businessOrders,
+      }
+      writeLocalCache(userId, merged)
+    },
+    [userId, listings, escrows, splitBills, offlinePayments, businessOrders],
+  )
+
+  const reloadData = useCallback(async () => {
+    if (!userId) {
+      setLoadingData(false)
+      return
+    }
+    setLoadingData(true)
+    const cached = readLocalCache(userId)
+
+    if (!navigator.onLine) {
+      setListings(cached.listings)
+      setEscrows(cached.escrows)
+      setSplitBills(cached.splitBills)
+      setOfflinePayments(cached.offlinePayments)
+      setBusinessOrders(cached.businessOrders)
+      setLoadingData(false)
+      return
+    }
+
+    try {
+      const [lRes, eRes, sRes, oRes, bRes] = await Promise.all([
+        supabase.from('listings').select('*').order('created_at', { ascending: false }),
+        supabase.from('escrows').select('*').eq('buyer_id', userId).order('created_at', { ascending: false }),
+        supabase.from('split_bills').select('*').eq('creator_id', userId).order('created_at', { ascending: false }),
+        supabase.from('offline_payments').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+        supabase.from('business_orders').select('*').eq('merchant_id', userId).order('created_at', { ascending: false }),
+      ])
+
+      const missing =
+        isMissingTableError(lRes.error) ||
+        isMissingTableError(eRes.error) ||
+        isMissingTableError(sRes.error) ||
+        isMissingTableError(oRes.error) ||
+        isMissingTableError(bRes.error)
+
+      if (missing) {
+        setSupabaseTablesReady(false)
+        setListings(cached.listings)
+        setEscrows(cached.escrows)
+        setSplitBills(cached.splitBills)
+        setOfflinePayments(cached.offlinePayments)
+        setBusinessOrders(cached.businessOrders)
+      } else {
+        setSupabaseTablesReady(true)
+        const mappedListings: Listing[] = (lRes.data ?? []).map((r) => ({
+          id: String(r.id),
+          sellerId: String(r.seller_id),
+          title: String(r.title),
+          category: r.category as ListingCategory,
+          campus: r.campus as CampusLocation,
+          priceSol: Number(r.price_sol),
+          sellerHandle: String(r.seller_handle),
+          sellerName: String(r.seller_name),
+          sellerWallet: String(r.seller_wallet ?? ''),
+          description: String(r.description ?? ''),
+          isService: Boolean(r.is_service),
+          isMine: String(r.seller_id) === userId,
+          createdAt: String(r.created_at),
+        }))
+        const mappedEscrows: EscrowItem[] = (eRes.data ?? []).map((r) => ({
+          id: String(r.id),
+          listingId: r.listing_id ? String(r.listing_id) : undefined,
+          title: String(r.title),
+          amountSol: Number(r.amount_sol),
+          sellerHandle: String(r.seller_handle),
+          sellerWallet: String(r.seller_wallet ?? ''),
+          buyerHandle: String(r.buyer_handle),
+          buyerWallet: String(r.buyer_wallet ?? ''),
+          campus: r.campus as CampusLocation,
+          step: Number(r.step) as 1 | 2 | 3 | 4,
+          status: r.status as EscrowItem['status'],
+          txSignature: r.tx_signature ? String(r.tx_signature) : undefined,
+          createdAt: String(r.created_at),
+        }))
+        const mappedSplits: SplitBill[] = (sRes.data ?? []).map((r) => ({
+          id: String(r.id),
+          title: String(r.title),
+          category: String(r.category),
+          totalSol: Number(r.total_sol),
+          creatorHandle: String(r.creator_handle),
+          creatorWallet: String(r.creator_wallet ?? ''),
+          status: r.status as SplitBill['status'],
+          participants: Array.isArray(r.participants) ? r.participants : [],
+          createdAt: String(r.created_at),
+        }))
+        const mappedOffline: OfflinePaymentItem[] = (oRes.data ?? []).map((r) => ({
+          id: String(r.id),
+          payerWallet: String(r.payer_wallet),
+          recipientWallet: String(r.recipient_wallet),
+          merchant: String(r.merchant),
+          location: String(r.location ?? ''),
+          amountSol: Number(r.amount_sol),
+          memo: String(r.memo ?? ''),
+          voucherSignature: r.voucher_signature ? String(r.voucher_signature) : undefined,
+          status: r.status as OfflinePaymentItem['status'],
+          txSignature: r.tx_signature ? String(r.tx_signature) : undefined,
+          createdAt: String(r.created_at),
+        }))
+        const mappedOrders: BusinessOrder[] = (bRes.data ?? []).map((r) => ({
+          id: String(r.id),
+          customerHandle: String(r.customer_handle ?? ''),
+          itemSummary: String(r.item_summary),
+          amountSol: Number(r.amount_sol),
+          channel: r.channel as BusinessOrder['channel'],
+          status: r.status as BusinessOrder['status'],
+          txSignature: r.tx_signature ? String(r.tx_signature) : undefined,
+          createdAt: String(r.created_at),
+        }))
+
+        setListings(mappedListings)
+        setEscrows(mappedEscrows)
+        setSplitBills(mappedSplits)
+        setOfflinePayments(mappedOffline)
+        setBusinessOrders(mappedOrders)
+        writeLocalCache(userId, {
+          listings: mappedListings,
+          escrows: mappedEscrows,
+          splitBills: mappedSplits,
+          offlinePayments: mappedOffline,
+          businessOrders: mappedOrders,
+        })
+      }
+    } catch {
+      setListings(cached.listings)
+      setEscrows(cached.escrows)
+      setSplitBills(cached.splitBills)
+      setOfflinePayments(cached.offlinePayments)
+      setBusinessOrders(cached.businessOrders)
+    } finally {
+      setLoadingData(false)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    void reloadData()
+  }, [reloadData])
+
+  const updateProfile = useCallback(
+    async (patch: Partial<UserProfile>) => {
+      const next = { ...profile, ...patch }
+      setProfile(next)
+      const { error } = await supabase.auth.updateUser({
+        data: {
+          full_name: next.fullName,
+          handle: next.handle,
+          university: next.university,
+          campus: next.campus,
+          department: next.department,
+          business_mode: next.businessMode,
+          offline_reserve_sol: next.offlineReserveSol,
+          wallet_address: wallet.address || undefined,
+        },
+      })
+      if (supabaseTablesReady && userId) {
+        await supabase.from('profiles').upsert({
+          id: userId,
+          full_name: next.fullName,
+          handle: next.handle,
+          university: next.university,
+          campus: next.campus,
+          department: next.department,
+          wallet_address: wallet.address || null,
+          business_mode: next.businessMode,
+          offline_reserve_sol: next.offlineReserveSol,
+          updated_at: new Date().toISOString(),
+        })
+      }
+      if (error) {
+        pushToast('Profile saved locally', error.message, 'info')
+      } else {
+        pushToast('Profile saved to Supabase', 'Your campus profile has been updated.', 'success')
+      }
+    },
+    [profile, wallet.address, supabaseTablesReady, userId, pushToast],
+  )
+
+  const toggleBusinessMode = useCallback(async () => {
+    const nextMode = !profile.businessMode
+    const nextProfile = { ...profile, businessMode: nextMode }
+    setProfile(nextProfile)
+    await supabase.auth
+      .updateUser({ data: { business_mode: nextMode } })
+      .catch(() => undefined)
+    pushToast(
+      nextMode ? 'Campus Business Mode enabled' : 'Switched to Student View',
+      nextMode
+        ? 'Counter QR billing and order tracking are now active.'
+        : 'Back to your personal student account.',
+      'info',
+    )
+  }, [profile, pushToast])
+
   const publishListing = useCallback(
-    (input: {
+    async (input: {
       title: string
       category: ListingCategory
       campus: CampusLocation
-      priceUsdc: number
+      priceSol: number
       description: string
-    }) => {
+    }): Promise<boolean> => {
+      if (!userId) return false
       const isService = input.category === 'Tutoring' || input.category === 'Design gigs'
-      const newListing: Listing = {
-        id: `lst-${Date.now()}`,
+      const createdAt = new Date().toISOString()
+
+      if (supabaseTablesReady && navigator.onLine) {
+        const { data, error } = await supabase
+          .from('listings')
+          .insert({
+            seller_id: userId,
+            seller_handle: profile.handle,
+            seller_name: profile.fullName,
+            seller_wallet: wallet.address,
+            title: input.title.trim(),
+            category: input.category,
+            campus: input.campus,
+            price_sol: input.priceSol,
+            description: input.description.trim(),
+            is_service: isService,
+          })
+          .select()
+          .single()
+
+        if (!error && data) {
+          const item: Listing = {
+            id: String(data.id),
+            sellerId: userId,
+            title: String(data.title),
+            category: data.category as ListingCategory,
+            campus: data.campus as CampusLocation,
+            priceSol: Number(data.price_sol),
+            sellerHandle: String(data.seller_handle),
+            sellerName: String(data.seller_name),
+            sellerWallet: String(data.seller_wallet ?? ''),
+            description: String(data.description ?? ''),
+            isService: Boolean(data.is_service),
+            isMine: true,
+            createdAt: String(data.created_at),
+          }
+          const next = [item, ...listings]
+          setListings(next)
+          persistLocal({ listings: next })
+          pushToast('Listing published to Supabase', `${item.title} is now live.`, 'success')
+          return true
+        }
+      }
+
+      const item: Listing = {
+        id: crypto.randomUUID(),
+        sellerId: userId,
         title: input.title.trim(),
         category: input.category,
         campus: input.campus,
-        priceUsdc: Number(input.priceUsdc),
-        sellerHandle: state.profile.handle,
-        sellerName: state.profile.fullName,
-        description:
-          input.description.trim() ||
-          `Listed on ${input.campus} campus. Protected by SkulPlug Solana escrow.`,
+        priceSol: input.priceSol,
+        sellerHandle: profile.handle,
+        sellerName: profile.fullName,
+        sellerWallet: wallet.address,
+        description: input.description.trim(),
         isService,
         isMine: true,
-        createdAt: 'Just now',
+        createdAt,
       }
-      setState((prev) => ({
-        ...prev,
-        listings: [newListing, ...prev.listings],
-        notifications: [
-          {
-            id: `not-${Date.now()}`,
-            title: 'Listing published',
-            detail: `${newListing.title} is now live in ${newListing.campus} (${newListing.priceUsdc.toFixed(2)} USDC).`,
-            time: 'Just now',
-            read: false,
-            tone: 'success',
-          },
-          ...prev.notifications,
-        ],
-      }))
-      pushToast('Campus listing published', `${newListing.title} is live on SkulPlug.`, 'success')
+      const next = [item, ...listings]
+      setListings(next)
+      persistLocal({ listings: next })
+      pushToast('Listing published', `${item.title} added to your campus marketplace.`, 'success')
+      return true
     },
-    [state.profile.fullName, state.profile.handle, pushToast],
+    [userId, supabaseTablesReady, profile.handle, profile.fullName, wallet.address, listings, persistLocal, pushToast],
   )
 
   const deleteListing = useCallback(
-    (id: string) => {
-      setState((prev) => ({
-        ...prev,
-        listings: prev.listings.filter((l) => l.id !== id),
-      }))
-      pushToast('Listing removed', 'Your listing was removed from the marketplace.', 'info')
+    async (id: string) => {
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase.from('listings').delete().eq('id', id)
+      }
+      const next = listings.filter((l) => l.id !== id)
+      setListings(next)
+      persistLocal({ listings: next })
+      pushToast('Listing removed', 'Your listing has been deleted.', 'info')
     },
-    [pushToast],
+    [supabaseTablesReady, listings, persistLocal, pushToast],
   )
 
   const buyListingWithEscrow = useCallback(
-    (listing: Listing): boolean => {
-      if (state.usdcBalance < listing.priceUsdc) {
-        pushToast(
-          'Insufficient USDC balance',
-          `You need ${listing.priceUsdc.toFixed(2)} USDC to fund escrow for this item.`,
-          'error',
-        )
+    async (listing: Listing): Promise<boolean> => {
+      if (!wallet.connected) {
+        pushToast('Connect your Solana wallet first', 'You need a connected Devnet wallet to fund an escrow.', 'error')
         return false
       }
-      const now = formatTimeNow()
+      let txSignature: string | undefined
+      if (isValidSolanaAddress(listing.sellerWallet) && listing.sellerWallet !== wallet.address) {
+        const res = await wallet.sendDevnetSol(listing.sellerWallet, listing.priceSol)
+        if (!res.ok) {
+          pushToast('Solana transaction failed', res.message, 'error')
+          return false
+        }
+        txSignature = res.signature
+      }
+
+      const createdAt = new Date().toISOString()
       const newEscrow: EscrowItem = {
-        id: `esc-${Date.now()}`,
+        id: crypto.randomUUID(),
+        listingId: listing.id,
         title: listing.title,
-        amountUsdc: listing.priceUsdc,
+        amountSol: listing.priceSol,
         sellerHandle: listing.sellerHandle,
-        buyerHandle: state.profile.handle,
+        sellerWallet: listing.sellerWallet,
+        buyerHandle: profile.handle,
+        buyerWallet: wallet.address,
         campus: listing.campus,
         step: 3,
         status: 'active',
-        createdAt: now,
+        txSignature,
+        createdAt,
       }
-      const newActivity: ActivityItem = {
-        id: `act-${Date.now()}`,
-        title: `Escrow funded • ${listing.title}`,
-        subtitle: now,
-        timestamp: now,
-        amountUsdc: -listing.priceUsdc,
-        type: 'escrow',
+
+      if (supabaseTablesReady && navigator.onLine && userId) {
+        const { data } = await supabase
+          .from('escrows')
+          .insert({
+            listing_id: listing.id,
+            buyer_id: userId,
+            buyer_handle: profile.handle,
+            buyer_wallet: wallet.address,
+            seller_handle: listing.sellerHandle,
+            seller_wallet: listing.sellerWallet,
+            title: listing.title,
+            amount_sol: listing.priceSol,
+            campus: listing.campus,
+            step: 3,
+            status: 'active',
+            tx_signature: txSignature ?? null,
+          })
+          .select()
+          .single()
+        if (data?.id) newEscrow.id = String(data.id)
       }
-      setState((prev) => ({
-        ...prev,
-        usdcBalance: Number((prev.usdcBalance - listing.priceUsdc).toFixed(2)),
-        escrows: [newEscrow, ...prev.escrows],
-        activities: [newActivity, ...prev.activities],
-        notifications: [
-          {
-            id: `not-${Date.now()}`,
-            title: 'Escrow funded',
-            detail: `${listing.priceUsdc.toFixed(2)} USDC locked for ${listing.title} with ${listing.sellerHandle}.`,
-            time: 'Just now',
-            read: false,
-            tone: 'info',
-          },
-          ...prev.notifications,
-        ],
-      }))
+
+      const next = [newEscrow, ...escrows]
+      setEscrows(next)
+      persistLocal({ escrows: next })
       pushToast(
-        'Escrow funded!',
-        `${listing.priceUsdc.toFixed(2)} USDC locked until you confirm campus pickup.`,
+        txSignature ? 'Escrow funded on Solana Devnet!' : 'Escrow order created',
+        `${listing.title} (${listing.priceSol} SOL) is now in Escrow.`,
         'success',
+        txSignature ? explorerTxUrl(txSignature) : undefined,
       )
       return true
     },
-    [state.usdcBalance, state.profile.handle, pushToast],
+    [wallet, profile.handle, supabaseTablesReady, userId, escrows, persistLocal, pushToast],
   )
 
   const createCustomEscrow = useCallback(
-    (input: { title: string; sellerHandle: string; amountUsdc: number; campus: CampusLocation }): boolean => {
-      if (state.usdcBalance < input.amountUsdc) {
-        pushToast('Insufficient USDC balance', 'Reduce escrow amount or fund your wallet first.', 'error')
+    async (input: {
+      title: string
+      sellerHandle: string
+      sellerWallet: string
+      amountSol: number
+      campus: CampusLocation
+    }): Promise<boolean> => {
+      if (!wallet.connected) {
+        pushToast('Connect your Solana wallet first', 'A Devnet wallet is required to create an escrow.', 'error')
         return false
       }
-      const now = formatTimeNow()
-      const seller = input.sellerHandle.startsWith('@') ? input.sellerHandle : `@${input.sellerHandle}`
+      const seller = input.sellerHandle.startsWith('@')
+        ? input.sellerHandle.trim()
+        : `@${input.sellerHandle.trim()}`
+
+      let txSignature: string | undefined
+      if (input.sellerWallet.trim()) {
+        if (!isValidSolanaAddress(input.sellerWallet)) {
+          pushToast('Invalid seller Solana address', 'Enter a valid Devnet wallet address or leave blank.', 'error')
+          return false
+        }
+        const res = await wallet.sendDevnetSol(input.sellerWallet.trim(), input.amountSol)
+        if (!res.ok) {
+          pushToast('Solana transfer failed', res.message, 'error')
+          return false
+        }
+        txSignature = res.signature
+      }
+
       const newEscrow: EscrowItem = {
-        id: `esc-${Date.now()}`,
+        id: crypto.randomUUID(),
         title: input.title.trim(),
-        amountUsdc: input.amountUsdc,
+        amountSol: input.amountSol,
         sellerHandle: seller,
-        buyerHandle: state.profile.handle,
+        sellerWallet: input.sellerWallet.trim(),
+        buyerHandle: profile.handle,
+        buyerWallet: wallet.address,
         campus: input.campus,
         step: 3,
         status: 'active',
-        createdAt: now,
+        txSignature,
+        createdAt: new Date().toISOString(),
       }
-      setState((prev) => ({
-        ...prev,
-        usdcBalance: Number((prev.usdcBalance - input.amountUsdc).toFixed(2)),
-        escrows: [newEscrow, ...prev.escrows],
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Escrow funded • ${input.title.trim()}`,
-            subtitle: now,
-            timestamp: now,
-            amountUsdc: -input.amountUsdc,
-            type: 'escrow',
-          },
-          ...prev.activities,
-        ],
-      }))
-      pushToast('Escrow created', `${input.amountUsdc.toFixed(2)} USDC locked for ${seller}.`, 'success')
+
+      if (supabaseTablesReady && navigator.onLine && userId) {
+        const { data } = await supabase
+          .from('escrows')
+          .insert({
+            buyer_id: userId,
+            buyer_handle: profile.handle,
+            buyer_wallet: wallet.address,
+            seller_handle: seller,
+            seller_wallet: input.sellerWallet.trim(),
+            title: input.title.trim(),
+            amount_sol: input.amountSol,
+            campus: input.campus,
+            step: 3,
+            status: 'active',
+            tx_signature: txSignature ?? null,
+          })
+          .select()
+          .single()
+        if (data?.id) newEscrow.id = String(data.id)
+      }
+
+      const next = [newEscrow, ...escrows]
+      setEscrows(next)
+      persistLocal({ escrows: next })
+      pushToast(
+        'Escrow created',
+        `${newEscrow.title} (${newEscrow.amountSol} SOL) with ${seller}.`,
+        'success',
+        txSignature ? explorerTxUrl(txSignature) : undefined,
+      )
       return true
     },
-    [state.usdcBalance, state.profile.handle, pushToast],
+    [wallet, profile.handle, supabaseTablesReady, userId, escrows, persistLocal, pushToast],
   )
 
   const confirmEscrowPickup = useCallback(
-    (escrowId: string) => {
-      const target = state.escrows.find((e) => e.id === escrowId)
+    async (escrowId: string) => {
+      const target = escrows.find((e) => e.id === escrowId)
       if (!target || target.status !== 'active') return
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        escrows: prev.escrows.map((e) =>
-          e.id === escrowId ? { ...e, step: 4, status: 'released' } : e,
-        ),
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Escrow released • ${target.title}`,
-            subtitle: `${now} • Paid to ${target.sellerHandle}`,
-            timestamp: now,
-            amountUsdc: -target.amountUsdc,
-            type: 'escrow',
-          },
-          ...prev.activities,
-        ],
-        notifications: [
-          {
-            id: `not-${Date.now()}`,
-            title: 'Pickup confirmed & funds released',
-            detail: `${target.amountUsdc.toFixed(2)} USDC released to ${target.sellerHandle}.`,
-            time: 'Just now',
-            read: false,
-            tone: 'success',
-          },
-          ...prev.notifications,
-        ],
-      }))
+
+      let releaseSig = target.txSignature
+      // If seller wallet exists and no tx was sent yet on creation, execute real SOL release on pickup!
+      if (!releaseSig && isValidSolanaAddress(target.sellerWallet)) {
+        const res = await wallet.sendDevnetSol(target.sellerWallet, target.amountSol)
+        if (!res.ok) {
+          pushToast('On-chain release failed', res.message, 'error')
+          return
+        }
+        releaseSig = res.signature
+      }
+
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase
+          .from('escrows')
+          .update({ step: 4, status: 'released', tx_signature: releaseSig ?? null })
+          .eq('id', escrowId)
+      }
+
+      const next = escrows.map((e) =>
+        e.id === escrowId ? { ...e, step: 4 as const, status: 'released' as const, txSignature: releaseSig } : e,
+      )
+      setEscrows(next)
+      persistLocal({ escrows: next })
       pushToast(
-        'Pickup confirmed!',
-        `${target.amountUsdc.toFixed(2)} USDC released to ${target.sellerHandle}.`,
+        'Pickup confirmed & released',
+        `${target.title} marked completed.`,
         'success',
+        releaseSig ? explorerTxUrl(releaseSig) : undefined,
       )
     },
-    [state.escrows, pushToast],
+    [escrows, wallet, supabaseTablesReady, persistLocal, pushToast],
   )
 
   const cancelEscrow = useCallback(
-    (escrowId: string) => {
-      const target = state.escrows.find((e) => e.id === escrowId)
-      if (!target || target.status !== 'active') return
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        usdcBalance: Number((prev.usdcBalance + target.amountUsdc).toFixed(2)),
-        escrows: prev.escrows.map((e) =>
-          e.id === escrowId ? { ...e, status: 'refunded' } : e,
-        ),
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Escrow refunded • ${target.title}`,
-            subtitle: now,
-            timestamp: now,
-            amountUsdc: target.amountUsdc,
-            type: 'received',
-          },
-          ...prev.activities,
-        ],
-      }))
-      pushToast(
-        'Escrow cancelled & refunded',
-        `${target.amountUsdc.toFixed(2)} USDC returned to your available balance.`,
-        'info',
+    async (escrowId: string) => {
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase.from('escrows').update({ status: 'refunded' }).eq('id', escrowId)
+      }
+      const next = escrows.map((e) =>
+        e.id === escrowId ? { ...e, status: 'refunded' as const } : e,
       )
+      setEscrows(next)
+      persistLocal({ escrows: next })
+      pushToast('Escrow cancelled', 'Order marked as refunded/cancelled.', 'info')
     },
-    [state.escrows, pushToast],
+    [supabaseTablesReady, escrows, persistLocal, pushToast],
   )
 
   const disputeEscrow = useCallback(
-    (escrowId: string) => {
-      const target = state.escrows.find((e) => e.id === escrowId)
-      if (!target || target.status !== 'active') return
-      setState((prev) => ({
-        ...prev,
-        escrows: prev.escrows.map((e) =>
-          e.id === escrowId ? { ...e, status: 'disputed' } : e,
-        ),
-        notifications: [
-          {
-            id: `not-${Date.now()}`,
-            title: 'Escrow dispute opened',
-            detail: `Campus arbiter notified for ${target.title}. Funds remain safely locked.`,
-            time: 'Just now',
-            read: false,
-            tone: 'warning',
-          },
-          ...prev.notifications,
-        ],
-      }))
-      pushToast('Dispute opened', 'Funds remain locked while the campus arbiter reviews.', 'info')
-    },
-    [state.escrows, pushToast],
-  )
-
-  const sendCampusUsdc = useCallback(
-    (recipient: string, amountUsdc: number, memo: string): boolean => {
-      if (amountUsdc <= 0 || Number.isNaN(amountUsdc)) {
-        pushToast('Enter a valid amount', 'Amount must be greater than 0 USDC.', 'error')
-        return false
+    async (escrowId: string) => {
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase.from('escrows').update({ status: 'disputed' }).eq('id', escrowId)
       }
-      if (state.usdcBalance < amountUsdc) {
-        pushToast('Insufficient USDC balance', 'Your available balance is too low for this transfer.', 'error')
-        return false
-      }
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        usdcBalance: Number((prev.usdcBalance - amountUsdc).toFixed(2)),
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `${memo ? `${memo} • ` : 'Sent to '}${recipient}`,
-            subtitle: now,
-            timestamp: now,
-            amountUsdc: -amountUsdc,
-            type: 'sent',
-          },
-          ...prev.activities,
-        ],
-      }))
-      pushToast('Payment sent', `Sent ${amountUsdc.toFixed(2)} USDC to ${recipient}.`, 'success')
-      return true
+      const next = escrows.map((e) =>
+        e.id === escrowId ? { ...e, status: 'disputed' as const } : e,
+      )
+      setEscrows(next)
+      persistLocal({ escrows: next })
+      pushToast('Dispute opened', 'Escrow flagged for campus arbiter review.', 'info')
     },
-    [state.usdcBalance, pushToast],
-  )
-
-  const recordOnChainSolSend = useCallback(
-    (recipient: string, solAmount: number, signature: string) => {
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Devnet SOL sent (${solAmount} SOL) • ${recipient.slice(0, 6)}…`,
-            subtitle: now,
-            timestamp: now,
-            amountUsdc: 0,
-            type: 'onchain',
-            txSignature: signature,
-          },
-          ...prev.activities,
-        ],
-      }))
-    },
-    [],
-  )
-
-  const receiveIncomingPayment = useCallback(
-    (fromHandle: string, amountUsdc: number, memo: string) => {
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        usdcBalance: Number((prev.usdcBalance + amountUsdc).toFixed(2)),
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `${memo ? `${memo} • ` : 'Payment received • '}${fromHandle}`,
-            subtitle: now,
-            timestamp: now,
-            amountUsdc,
-            type: 'received',
-          },
-          ...prev.activities,
-        ],
-        notifications: [
-          {
-            id: `not-${Date.now()}`,
-            title: `Received +${amountUsdc.toFixed(2)} USDC`,
-            detail: `${fromHandle} paid your SkulPlug QR request.`,
-            time: 'Just now',
-            read: false,
-            tone: 'success',
-          },
-          ...prev.notifications,
-        ],
-      }))
-      pushToast('Payment received!', `+${amountUsdc.toFixed(2)} USDC from ${fromHandle}.`, 'success')
-    },
-    [pushToast],
+    [supabaseTablesReady, escrows, persistLocal, pushToast],
   )
 
   const queueOfflinePayment = useCallback(
-    (merchant: string, location: string, amountUsdc: number): boolean => {
-      const queuedTotal = state.offlineQueue
-        .filter((i) => i.status === 'queued')
-        .reduce((sum, i) => sum + i.amountUsdc, 0)
+    async (input: {
+      recipientWallet: string
+      merchant: string
+      location: string
+      amountSol: number
+      memo: string
+    }): Promise<OfflinePaymentItem | null> => {
+      if (!wallet.connected) {
+        pushToast('Connect your Solana wallet first', 'Connect your wallet to sign an offline voucher.', 'error')
+        return null
+      }
+      if (!isValidSolanaAddress(input.recipientWallet)) {
+        pushToast('Invalid recipient Solana address', 'Scan a valid Solana Pay QR code or enter a Devnet address.', 'error')
+        return null
+      }
+      if (input.amountSol <= 0 || Number.isNaN(input.amountSol)) {
+        pushToast('Invalid amount', 'Enter an amount greater than 0 SOL.', 'error')
+        return null
+      }
 
-      if (queuedTotal + amountUsdc > state.offlineReserveUsdc) {
-        pushToast(
-          'Offline reserve exceeded',
-          `Increase your Offline Reserve (currently ${state.offlineReserveUsdc.toFixed(2)} USDC) to queue this payment.`,
-          'error',
-        )
+      const signed = await wallet.signSolTxForRelay(input.recipientWallet.trim(), input.amountSol)
+      if (!signed.ok || !signed.payload) {
+        pushToast('Offline signing failed', signed.message, 'error')
+        return null
+      }
+
+      const item: OfflinePaymentItem = {
+        id: crypto.randomUUID(),
+        payerWallet: wallet.address,
+        recipientWallet: input.recipientWallet.trim(),
+        merchant: input.merchant.trim() || 'Solana Recipient',
+        location: input.location.trim() || profile.campus,
+        amountSol: input.amountSol,
+        memo: input.memo.trim(),
+        voucherSignature: signed.payload,
+        status: 'queued',
+        createdAt: new Date().toISOString(),
+      }
+
+      if (supabaseTablesReady && navigator.onLine && userId) {
+        const { data } = await supabase
+          .from('offline_payments')
+          .insert({
+            user_id: userId,
+            payer_wallet: item.payerWallet,
+            recipient_wallet: item.recipientWallet,
+            merchant: item.merchant,
+            location: item.location,
+            amount_sol: item.amountSol,
+            memo: item.memo,
+            voucher_signature: item.voucherSignature ?? null,
+            status: 'queued',
+          })
+          .select()
+          .single()
+        if (data?.id) item.id = String(data.id)
+      }
+
+      const next = [item, ...offlinePayments]
+      setOfflinePayments(next)
+      persistLocal({ offlinePayments: next })
+      pushToast(
+        'Signed Offline Relay QR ready',
+        `${item.amountSol} SOL for ${item.merchant}. Have any online relayer scan and broadcast it.`,
+        'success',
+      )
+      return item
+    },
+    [wallet, profile.campus, supabaseTablesReady, userId, offlinePayments, persistLocal, pushToast],
+  )
+
+  const settleOfflinePayment = useCallback(
+    async (id: string): Promise<boolean> => {
+      const target = offlinePayments.find((p) => p.id === id && p.status === 'queued')
+      if (!target) return false
+      if (!navigator.onLine) {
+        pushToast('Device is offline', 'Any online relayer device can scan the QR and broadcast immediately.', 'error')
         return false
       }
-      const now = formatTimeNow()
-      const newItem: OfflineQueueItem = {
-        id: `off-${Date.now()}`,
-        merchant: merchant.trim(),
-        location: location.trim() || state.profile.campus,
-        amountUsdc,
-        method: 'QR Signed',
-        createdAt: now,
-        status: 'queued',
+
+      setOfflinePayments((prev) =>
+        prev.map((p) => (p.id === id ? { ...p, status: 'settling' } : p)),
+      )
+
+      const res = target.voucherSignature?.startsWith('skulplug-relay:')
+        ? await wallet.broadcastRelayPayload(target.voucherSignature)
+        : await wallet.sendDevnetSol(target.recipientWallet, target.amountSol)
+      if (!res.ok) {
+        setOfflinePayments((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, status: 'queued' } : p)),
+        )
+        pushToast('Settlement failed', res.message, 'error')
+        return false
       }
-      setState((prev) => ({
-        ...prev,
-        offlineQueue: [newItem, ...prev.offlineQueue],
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Offline QR • ${newItem.merchant}`,
-            subtitle: `${now} • Queued`,
-            timestamp: now,
-            amountUsdc: -amountUsdc,
-            type: 'offline',
-          },
-          ...prev.activities,
-        ],
-      }))
+
+      if (supabaseTablesReady) {
+        await supabase
+          .from('offline_payments')
+          .update({ status: 'settled', tx_signature: res.signature ?? null })
+          .eq('id', id)
+      }
+
+      const next = offlinePayments.map((p) =>
+        p.id === id ? { ...p, status: 'settled' as const, txSignature: res.signature } : p,
+      )
+      setOfflinePayments(next)
+      persistLocal({ offlinePayments: next })
       pushToast(
-        'Offline QR payment signed',
-        `${amountUsdc.toFixed(2)} USDC locked for ${newItem.merchant}. Will settle automatically online.`,
-        'info',
+        'Settled on Solana Devnet!',
+        `${target.merchant} (${target.amountSol} SOL) confirmed on-chain.`,
+        'success',
+        res.signature ? explorerTxUrl(res.signature) : undefined,
       )
       return true
     },
-    [state.offlineQueue, state.offlineReserveUsdc, state.profile.campus, pushToast],
+    [offlinePayments, wallet, supabaseTablesReady, persistLocal, pushToast],
   )
 
-  const settleOfflineItem = useCallback(
-    (id: string) => {
-      const item = state.offlineQueue.find((q) => q.id === id && q.status === 'queued')
-      if (!item) return
-      if (state.isOfflineSimulated) {
-        pushToast('Device is in Offline mode', 'Reconnect online to settle queued payments on Solana.', 'error')
-        return
-      }
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        usdcBalance: Number(Math.max(0, prev.usdcBalance - item.amountUsdc).toFixed(2)),
-        offlineQueue: prev.offlineQueue.map((q) => (q.id === id ? { ...q, status: 'settled' } : q)),
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Offline settled • ${item.merchant}`,
-            subtitle: `${now} • Confirmed on Devnet`,
-            timestamp: now,
-            amountUsdc: -item.amountUsdc,
-            type: 'offline',
-          },
-          ...prev.activities,
-        ],
-      }))
-      pushToast('Offline payment settled', `${item.merchant} (${item.amountUsdc.toFixed(2)} USDC) settled on Solana.`, 'success')
-    },
-    [state.offlineQueue, state.isOfflineSimulated, pushToast],
-  )
-
-  const settleAllOffline = useCallback(() => {
-    if (state.isOfflineSimulated) {
-      pushToast('You are offline', 'Switch back online to settle your Offline Pay Queue.', 'error')
-      return
+  const settleAllOfflinePayments = useCallback(async () => {
+    const pending = offlinePayments.filter((p) => p.status === 'queued')
+    for (const item of pending) {
+      const ok = await settleOfflinePayment(item.id)
+      if (!ok) break
     }
-    const pending = state.offlineQueue.filter((q) => q.status === 'queued')
-    if (pending.length === 0) return
-    const total = pending.reduce((sum, q) => sum + q.amountUsdc, 0)
-    const now = formatTimeNow()
-    setState((prev) => ({
-      ...prev,
-      usdcBalance: Number(Math.max(0, prev.usdcBalance - total).toFixed(2)),
-      offlineQueue: prev.offlineQueue.map((q) => (q.status === 'queued' ? { ...q, status: 'settled' } : q)),
-      activities: [
-        {
-          id: `act-${Date.now()}`,
-          title: `Settled ${pending.length} offline QR payments`,
-          subtitle: `${now} • Confirmed on Devnet`,
-          timestamp: now,
-          amountUsdc: -total,
-          type: 'offline',
-        },
-        ...prev.activities,
-      ],
-    }))
-    pushToast(
-      'Offline queue settled!',
-      `${pending.length} receipt${pending.length > 1 ? 's' : ''} (${total.toFixed(2)} USDC) settled on Solana Devnet.`,
-      'success',
-    )
-  }, [state.offlineQueue, state.isOfflineSimulated, pushToast])
+  }, [offlinePayments, settleOfflinePayment])
 
-  const updateOfflineReserve = useCallback(
-    (nextReserve: number) => {
-      const clamped = Math.max(5, Math.min(100, Number(nextReserve.toFixed(2))))
-      setState((prev) => ({ ...prev, offlineReserveUsdc: clamped }))
-      pushToast('Offline Reserve updated', `Reserve cap set to ${clamped.toFixed(2)} USDC.`, 'info')
+  const removeOfflinePayment = useCallback(
+    async (id: string) => {
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase.from('offline_payments').delete().eq('id', id)
+      }
+      const next = offlinePayments.filter((p) => p.id !== id)
+      setOfflinePayments(next)
+      persistLocal({ offlinePayments: next })
+      pushToast('Queued payment removed', undefined, 'info')
     },
-    [pushToast],
+    [supabaseTablesReady, offlinePayments, persistLocal, pushToast],
   )
-
-  const toggleOfflineSimulation = useCallback(() => {
-    setState((prev) => {
-      const next = !prev.isOfflineSimulated
-      return { ...prev, isOfflineSimulated: next }
-    })
-  }, [])
 
   const createSplitBill = useCallback(
-    (input: { title: string; category: string; totalUsdc: number; participantHandles: string[] }) => {
+    async (input: {
+      title: string
+      category: string
+      totalSol: number
+      participantHandles: string[]
+    }): Promise<boolean> => {
+      if (!userId) return false
       const handles = [
-        state.profile.handle,
+        profile.handle,
         ...input.participantHandles
           .map((h) => h.trim())
           .filter(Boolean)
           .map((h) => (h.startsWith('@') ? h : `@${h}`)),
       ]
       const uniqueHandles = Array.from(new Set(handles))
-      const share = Number((input.totalUsdc / uniqueHandles.length).toFixed(2))
-      const now = formatTimeNow()
+      const share = Number((input.totalSol / uniqueHandles.length).toFixed(4))
 
       const bill: SplitBill = {
-        id: `spl-${Date.now()}`,
+        id: crypto.randomUUID(),
         title: input.title.trim(),
         category: input.category || 'Shared Expense',
-        totalUsdc: input.totalUsdc,
-        createdBy: state.profile.handle,
-        createdAt: now,
+        totalSol: input.totalSol,
+        creatorHandle: profile.handle,
+        creatorWallet: wallet.address,
         status: 'open',
+        createdAt: new Date().toISOString(),
         participants: uniqueHandles.map((handle, idx) => ({
-          id: `p-${Date.now()}-${idx}`,
-          name: idx === 0 ? `${state.profile.fullName} (You)` : handle.replace(/^@/, ''),
+          id: crypto.randomUUID(),
+          name: idx === 0 ? `${profile.fullName} (You)` : handle.replace(/^@/, ''),
           handle,
-          shareUsdc: share,
+          shareSol: share,
           paid: idx === 0,
           isMe: idx === 0,
         })),
       }
-      setState((prev) => ({
-        ...prev,
-        splitBills: [bill, ...prev.splitBills],
-      }))
-      pushToast(
-        'Split bill created',
-        `${bill.title} split across ${uniqueHandles.length} students (${share.toFixed(2)} USDC each).`,
-        'success',
-      )
+
+      if (supabaseTablesReady && navigator.onLine) {
+        const { data } = await supabase
+          .from('split_bills')
+          .insert({
+            creator_id: userId,
+            creator_handle: bill.creatorHandle,
+            creator_wallet: bill.creatorWallet,
+            title: bill.title,
+            category: bill.category,
+            total_sol: bill.totalSol,
+            status: bill.status,
+            participants: bill.participants,
+          })
+          .select()
+          .single()
+        if (data?.id) bill.id = String(data.id)
+      }
+
+      const next = [bill, ...splitBills]
+      setSplitBills(next)
+      persistLocal({ splitBills: next })
+      pushToast('Split bill created', `${bill.title} — ${share} SOL per person.`, 'success')
+      return true
     },
-    [state.profile.fullName, state.profile.handle, pushToast],
+    [userId, profile.handle, profile.fullName, wallet.address, supabaseTablesReady, splitBills, persistLocal, pushToast],
   )
 
   const payMySplitShare = useCallback(
-    (billId: string): boolean => {
-      const bill = state.splitBills.find((b) => b.id === billId)
+    async (billId: string): Promise<boolean> => {
+      const bill = splitBills.find((b) => b.id === billId)
       const me = bill?.participants.find((p) => p.isMe && !p.paid)
       if (!bill || !me) return false
-      if (state.usdcBalance < me.shareUsdc) {
-        pushToast('Insufficient USDC balance', `You need ${me.shareUsdc.toFixed(2)} USDC to pay your share.`, 'error')
-        return false
+
+      let sig: string | undefined
+      if (isValidSolanaAddress(bill.creatorWallet) && bill.creatorWallet !== wallet.address) {
+        const res = await wallet.sendDevnetSol(bill.creatorWallet, me.shareSol)
+        if (!res.ok) {
+          pushToast('Payment failed', res.message, 'error')
+          return false
+        }
+        sig = res.signature
       }
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        usdcBalance: Number((prev.usdcBalance - me.shareUsdc).toFixed(2)),
-        splitBills: prev.splitBills.map((b) => {
-          if (b.id !== billId) return b
-          const nextParticipants = b.participants.map((p) => (p.isMe ? { ...p, paid: true } : p))
-          const allPaid = nextParticipants.every((p) => p.paid)
-          return { ...b, participants: nextParticipants, status: allPaid ? 'settled' : 'open' }
-        }),
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Split share paid • ${bill.title}`,
-            subtitle: now,
-            timestamp: now,
-            amountUsdc: -me.shareUsdc,
-            type: 'split',
-          },
-          ...prev.activities,
-        ],
-      }))
-      pushToast('Share paid!', `Paid ${me.shareUsdc.toFixed(2)} USDC for ${bill.title}.`, 'success')
+
+      const nextParticipants = bill.participants.map((p) =>
+        p.isMe ? { ...p, paid: true, txSignature: sig } : p,
+      )
+      const nextStatus: SplitBill['status'] = nextParticipants.every((p) => p.paid)
+        ? 'settled'
+        : 'open'
+
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase
+          .from('split_bills')
+          .update({ participants: nextParticipants, status: nextStatus })
+          .eq('id', billId)
+      }
+
+      const next = splitBills.map((b) =>
+        b.id === billId ? { ...b, participants: nextParticipants, status: nextStatus } : b,
+      )
+      setSplitBills(next)
+      persistLocal({ splitBills: next })
+      pushToast(
+        'Share paid',
+        `Marked ${me.shareSol} SOL paid for ${bill.title}.`,
+        'success',
+        sig ? explorerTxUrl(sig) : undefined,
+      )
       return true
     },
-    [state.splitBills, state.usdcBalance, pushToast],
+    [splitBills, wallet, supabaseTablesReady, persistLocal, pushToast],
   )
 
   const markParticipantPaid = useCallback(
-    (billId: string, participantId: string) => {
-      setState((prev) => ({
-        ...prev,
-        splitBills: prev.splitBills.map((b) => {
-          if (b.id !== billId) return b
-          const nextParticipants = b.participants.map((p) =>
-            p.id === participantId ? { ...p, paid: true } : p,
-          )
-          const allPaid = nextParticipants.every((p) => p.paid)
-          return { ...b, participants: nextParticipants, status: allPaid ? 'settled' : 'open' }
-        }),
-      }))
-      pushToast('Contribution recorded', 'Participant share marked as paid.', 'info')
+    async (billId: string, participantId: string) => {
+      const bill = splitBills.find((b) => b.id === billId)
+      if (!bill) return
+      const nextParticipants = bill.participants.map((p) =>
+        p.id === participantId ? { ...p, paid: true } : p,
+      )
+      const nextStatus: SplitBill['status'] = nextParticipants.every((p) => p.paid)
+        ? 'settled'
+        : 'open'
+
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase
+          .from('split_bills')
+          .update({ participants: nextParticipants, status: nextStatus })
+          .eq('id', billId)
+      }
+
+      const next = splitBills.map((b) =>
+        b.id === billId ? { ...b, participants: nextParticipants, status: nextStatus } : b,
+      )
+      setSplitBills(next)
+      persistLocal({ splitBills: next })
+      pushToast('Share recorded', 'Participant marked as paid.', 'info')
     },
-    [pushToast],
+    [splitBills, supabaseTablesReady, persistLocal, pushToast],
   )
 
   const settleSplitBill = useCallback(
-    (billId: string) => {
-      const bill = state.splitBills.find((b) => b.id === billId)
-      if (!bill || bill.status === 'settled') return
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        splitBills: prev.splitBills.map((b) =>
-          b.id === billId
-            ? { ...b, status: 'settled', participants: b.participants.map((p) => ({ ...p, paid: true })) }
-            : b,
-        ),
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Split Bill settled • ${bill.title}`,
-            subtitle: now,
-            timestamp: now,
-            amountUsdc: bill.totalUsdc,
-            type: 'split',
-          },
-          ...prev.activities,
-        ],
-      }))
-      pushToast('Split bill settled!', `${bill.title} (${bill.totalUsdc.toFixed(2)} USDC) is now complete.`, 'success')
-    },
-    [state.splitBills, pushToast],
-  )
-
-  const toggleBusinessMode = useCallback(() => {
-    setState((prev) => {
-      const next = !prev.businessMode
-      return { ...prev, businessMode: next }
-    })
-  }, [])
-
-  const createBusinessCharge = useCallback(
-    (itemSummary: string, amountUsdc: number, customerHandle: string) => {
-      const handle = customerHandle.trim()
-        ? customerHandle.startsWith('@')
-          ? customerHandle.trim()
-          : `@${customerHandle.trim()}`
-        : '@walkin_student'
-      const order: BusinessOrder = {
-        id: `ord-${Date.now()}`,
-        customerHandle: handle,
-        itemSummary: itemSummary.trim(),
-        amountUsdc,
-        channel: state.isOfflineSimulated ? 'Offline QR' : 'Counter QR',
-        status: 'paid',
-        createdAt: 'Just now',
+    async (billId: string) => {
+      const bill = splitBills.find((b) => b.id === billId)
+      if (!bill) return
+      const nextParticipants = bill.participants.map((p) => ({ ...p, paid: true }))
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase
+          .from('split_bills')
+          .update({ participants: nextParticipants, status: 'settled' })
+          .eq('id', billId)
       }
-      const now = formatTimeNow()
-      setState((prev) => ({
-        ...prev,
-        usdcBalance: Number((prev.usdcBalance + amountUsdc).toFixed(2)),
-        businessOrders: [order, ...prev.businessOrders],
-        activities: [
-          {
-            id: `act-${Date.now()}`,
-            title: `Counter QR • ${order.itemSummary}`,
-            subtitle: `${now} • ${handle}`,
-            timestamp: now,
-            amountUsdc,
-            type: 'business',
-          },
-          ...prev.activities,
-        ],
-      }))
-      pushToast('Counter payment received!', `+${amountUsdc.toFixed(2)} USDC from ${handle}.`, 'success')
+      const next = splitBills.map((b) =>
+        b.id === billId ? { ...b, participants: nextParticipants, status: 'settled' as const } : b,
+      )
+      setSplitBills(next)
+      persistLocal({ splitBills: next })
+      pushToast('Split bill settled', `${bill.title} is now closed.`, 'success')
     },
-    [state.isOfflineSimulated, pushToast],
+    [splitBills, supabaseTablesReady, persistLocal, pushToast],
   )
 
-  const completeBusinessOrder = useCallback(
-    (orderId: string) => {
-      setState((prev) => ({
-        ...prev,
-        businessOrders: prev.businessOrders.map((o) =>
-          o.id === orderId ? { ...o, status: 'fulfilled' } : o,
-        ),
-      }))
-      pushToast('Order fulfilled', 'Counter order marked as handed over.', 'success')
+  const createBusinessOrder = useCallback(
+    async (input: {
+      itemSummary: string
+      amountSol: number
+      customerHandle: string
+      channel: 'Counter QR' | 'Offline QR'
+      txSignature?: string
+    }) => {
+      const order: BusinessOrder = {
+        id: crypto.randomUUID(),
+        customerHandle: input.customerHandle.trim() || 'Walk-in customer',
+        itemSummary: input.itemSummary.trim(),
+        amountSol: input.amountSol,
+        channel: input.channel,
+        status: input.txSignature ? 'paid' : 'pending',
+        txSignature: input.txSignature,
+        createdAt: new Date().toISOString(),
+      }
+      if (supabaseTablesReady && navigator.onLine && userId) {
+        const { data } = await supabase
+          .from('business_orders')
+          .insert({
+            merchant_id: userId,
+            customer_handle: order.customerHandle,
+            item_summary: order.itemSummary,
+            amount_sol: order.amountSol,
+            channel: order.channel,
+            status: order.status,
+            tx_signature: order.txSignature ?? null,
+          })
+          .select()
+          .single()
+        if (data?.id) order.id = String(data.id)
+      }
+      const next = [order, ...businessOrders]
+      setBusinessOrders(next)
+      persistLocal({ businessOrders: next })
+      pushToast('Counter charge created', `${order.itemSummary} (${order.amountSol} SOL) logged.`, 'success')
     },
-    [pushToast],
+    [supabaseTablesReady, userId, businessOrders, persistLocal, pushToast],
   )
 
-  const markAllNotificationsRead = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
-    }))
-  }, [])
-
-  const updateProfile = useCallback(
-    (patch: Partial<UserProfile>) => {
-      setState((prev) => ({
-        ...prev,
-        profile: { ...prev.profile, ...patch },
-      }))
-      pushToast('Profile saved', 'Your campus profile has been updated.', 'success')
+  const fulfillBusinessOrder = useCallback(
+    async (orderId: string) => {
+      if (supabaseTablesReady && navigator.onLine) {
+        await supabase.from('business_orders').update({ status: 'fulfilled' }).eq('id', orderId)
+      }
+      const next = businessOrders.map((o) =>
+        o.id === orderId ? { ...o, status: 'fulfilled' as const } : o,
+      )
+      setBusinessOrders(next)
+      persistLocal({ businessOrders: next })
+      pushToast('Order fulfilled', 'Counter order marked complete.', 'success')
     },
-    [pushToast],
+    [supabaseTablesReady, businessOrders, persistLocal, pushToast],
   )
 
-  const resetDemoData = useCallback(() => {
-    const fresh = makeDefaultState(user?.email, metaName)
-    setState(fresh)
-    pushToast('Demo data reset', 'Dashboard restored to default FUTMinna campus state.', 'info')
-  }, [user?.email, metaName, pushToast])
-
-  const unreadNotifications = useMemo(
-    () => state.notifications.filter((n) => !n.read).length,
-    [state.notifications],
+  const pendingOffline = useMemo(
+    () => offlinePayments.filter((p) => p.status === 'queued' || p.status === 'settling'),
+    [offlinePayments],
   )
-
-  const pendingOfflineItems = useMemo(
-    () => state.offlineQueue.filter((q) => q.status === 'queued'),
-    [state.offlineQueue],
-  )
-
-  const pendingOfflineCount = pendingOfflineItems.length
-  const queuedOfflineTotal = useMemo(
-    () => Number(pendingOfflineItems.reduce((sum, q) => sum + q.amountUsdc, 0).toFixed(2)),
-    [pendingOfflineItems],
+  const pendingOfflineCount = pendingOffline.length
+  const queuedOfflineTotalSol = useMemo(
+    () => Number(pendingOffline.reduce((sum, p) => sum + p.amountSol, 0).toFixed(4)),
+    [pendingOffline],
   )
 
   const value = useMemo<DashboardContextValue>(
     () => ({
-      ...state,
       activeTab,
       setActiveTab,
       searchQuery,
       setSearchQuery,
+      loadingData,
+      supabaseTablesReady,
+      isOnline,
+      profile,
+      listings,
+      escrows,
+      splitBills,
+      offlinePayments,
+      businessOrders,
+      pendingOfflineCount,
+      queuedOfflineTotalSol,
       toasts,
       dismissToast,
       pushToast,
-      unreadNotifications,
-      pendingOfflineCount,
-      queuedOfflineTotal,
+      reloadData,
       publishListing,
       deleteListing,
       buyListingWithEscrow,
@@ -1152,35 +1171,37 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       confirmEscrowPickup,
       cancelEscrow,
       disputeEscrow,
-      sendCampusUsdc,
-      recordOnChainSolSend,
-      receiveIncomingPayment,
       queueOfflinePayment,
-      settleOfflineItem,
-      settleAllOffline,
-      updateOfflineReserve,
-      toggleOfflineSimulation,
+      settleOfflinePayment,
+      settleAllOfflinePayments,
+      removeOfflinePayment,
       createSplitBill,
       payMySplitShare,
       markParticipantPaid,
       settleSplitBill,
+      createBusinessOrder,
+      fulfillBusinessOrder,
       toggleBusinessMode,
-      createBusinessCharge,
-      completeBusinessOrder,
-      markAllNotificationsRead,
       updateProfile,
-      resetDemoData,
     }),
     [
-      state,
       activeTab,
       searchQuery,
+      loadingData,
+      supabaseTablesReady,
+      isOnline,
+      profile,
+      listings,
+      escrows,
+      splitBills,
+      offlinePayments,
+      businessOrders,
+      pendingOfflineCount,
+      queuedOfflineTotalSol,
       toasts,
       dismissToast,
       pushToast,
-      unreadNotifications,
-      pendingOfflineCount,
-      queuedOfflineTotal,
+      reloadData,
       publishListing,
       deleteListing,
       buyListingWithEscrow,
@@ -1188,24 +1209,18 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       confirmEscrowPickup,
       cancelEscrow,
       disputeEscrow,
-      sendCampusUsdc,
-      recordOnChainSolSend,
-      receiveIncomingPayment,
       queueOfflinePayment,
-      settleOfflineItem,
-      settleAllOffline,
-      updateOfflineReserve,
-      toggleOfflineSimulation,
+      settleOfflinePayment,
+      settleAllOfflinePayments,
+      removeOfflinePayment,
       createSplitBill,
       payMySplitShare,
       markParticipantPaid,
       settleSplitBill,
+      createBusinessOrder,
+      fulfillBusinessOrder,
       toggleBusinessMode,
-      createBusinessCharge,
-      completeBusinessOrder,
-      markAllNotificationsRead,
       updateProfile,
-      resetDemoData,
     ],
   )
 

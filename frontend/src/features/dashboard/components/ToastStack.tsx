@@ -45,12 +45,22 @@ export function ToastStack() {
               {toast.description && (
                 <p className="mt-0.5 text-xs leading-relaxed text-muted">{toast.description}</p>
               )}
+              {toast.explorerUrl && (
+                <a
+                  href={toast.explorerUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1.5 inline-flex items-center text-xs font-semibold text-plug-600 underline underline-offset-2 hover:text-plug-700"
+                >
+                  View on Solana Explorer ↗
+                </a>
+              )}
             </div>
             <button
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink"
+              className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-surface hover:text-ink"
             >
               <X className="h-3.5 w-3.5" />
             </button>

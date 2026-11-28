@@ -4,12 +4,12 @@ import {
   LayoutGrid,
   LogOut,
   Plug,
+  RefreshCw,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Split,
   Store,
-  WifiOff,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -34,11 +34,11 @@ const PRIMARY_NAV_ITEMS: NavItem[] = [
   { id: 'services', label: 'Services', icon: Briefcase },
   { id: 'escrow', label: 'Payments & Escrow', icon: ShieldCheck },
   { id: 'split-bills', label: 'Split Bills', icon: Split },
-  { id: 'offline-pay', label: 'Offline Pay', icon: WifiOff },
+  { id: 'offline-pay', label: 'Offline Relay', icon: RefreshCw },
 ]
 
 export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) {
-  const { activeTab, setActiveTab, businessMode, toggleBusinessMode, pendingOfflineCount } =
+  const { activeTab, setActiveTab, profile, toggleBusinessMode, pendingOfflineCount } =
     useDashboard()
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) 
           <button
             type="button"
             onClick={() => handleSelectTab('overview')}
-            className="flex items-center gap-3 text-left focus:outline-none group"
+            className="flex items-center gap-3 text-left focus:outline-none group cursor-pointer"
           >
             <span className="bg-plug-600 text-white size-9 rounded-[11px] flex items-center justify-center shadow-button transition-transform group-hover:scale-[1.03] shrink-0">
               <Plug className="size-[18px]" strokeWidth={2.3} />
@@ -80,7 +80,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) 
                 SkulPlug
               </span>
               <span className="text-[10px] font-semibold tracking-[0.08em] text-muted mt-1 uppercase">
-                {businessMode ? 'CAMPUS BUSINESS' : 'STUDENT VIEW'}
+                {profile.businessMode ? 'CAMPUS BUSINESS' : 'STUDENT VIEW'}
               </span>
             </span>
           </button>
@@ -90,7 +90,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) 
               type="button"
               onClick={onCloseMobile}
               aria-label="Close navigation menu"
-              className="size-8 rounded-lg flex items-center justify-center text-muted hover:bg-surface hover:text-ink transition-colors"
+              className="size-8 rounded-lg flex items-center justify-center text-muted hover:bg-surface hover:text-ink transition-colors cursor-pointer"
             >
               <X className="size-4" />
             </button>
@@ -125,7 +125,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) 
                 </span>
 
                 {showOfflineBadge && (
-                  <span className="bg-[#fef3c7] text-[#b45309] text-[11px] font-bold px-2 py-0.5 rounded-full leading-tight shrink-0">
+                  <span className="bg-[#fef3c7] text-[#b45309] text-[11px] font-bold px-2 py-0.5 rounded-full leading-tight shrink-0 tabular-nums">
                     {pendingOfflineCount}
                   </span>
                 )}
@@ -137,12 +137,12 @@ export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) 
 
       {/* Bottom section */}
       <div className="p-4 pt-2 flex flex-col gap-3">
-        {/* Dark Navy Business Mode Card */}
+        {/* Dark Navy Business Mode Toggle Card */}
         <button
           type="button"
           role="switch"
-          aria-checked={businessMode}
-          onClick={toggleBusinessMode}
+          aria-checked={profile.businessMode}
+          onClick={() => void toggleBusinessMode()}
           className="w-full text-left rounded-2xl bg-[#0b1936] p-3.5 text-white border border-white/10 hover:bg-[#102247] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-plug-500"
         >
           <div className="flex items-center justify-between gap-2">
@@ -156,12 +156,12 @@ export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) 
             <span
               aria-hidden="true"
               className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                businessMode ? 'bg-plug-600' : 'bg-white/25'
+                profile.businessMode ? 'bg-plug-600' : 'bg-white/25'
               }`}
             >
               <span
                 className={`inline-block size-3.5 rounded-full bg-white shadow-sm transition-transform ${
-                  businessMode ? 'translate-x-[19px]' : 'translate-x-[3px]'
+                  profile.businessMode ? 'translate-x-[19px]' : 'translate-x-[3px]'
                 }`}
               />
             </span>
@@ -208,7 +208,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onSignOut }: SidebarProps) 
   return (
     <>
       {/* Desktop fixed left sidebar */}
-      <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen w-[248px] shrink-0 bg-white border-r border-border flex-col justify-between overflow-y-auto">
+      <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen w-[244px] shrink-0 border-r border-border bg-white flex-col justify-between overflow-y-auto">
         {renderSidebarContent(false)}
       </aside>
 

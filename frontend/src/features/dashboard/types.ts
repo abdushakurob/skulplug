@@ -18,71 +18,61 @@ export type CampusLocation = 'Gidan Kwano' | 'Bosso'
 
 export interface Listing {
   id: string
+  sellerId: string
   title: string
   category: ListingCategory
   campus: CampusLocation
-  priceUsdc: number
+  priceSol: number
   sellerHandle: string
   sellerName: string
+  sellerWallet: string
   description: string
   isService: boolean
-  isMine?: boolean
+  isMine: boolean
   createdAt: string
 }
 
 export type EscrowStep = 1 | 2 | 3 | 4 // 1: Listed, 2: Agreed, 3: In Escrow, 4: Meet & Release
-
 export type EscrowStatus = 'active' | 'released' | 'refunded' | 'disputed'
 
 export interface EscrowItem {
   id: string
+  listingId?: string
   title: string
-  amountUsdc: number
+  amountSol: number
   sellerHandle: string
+  sellerWallet: string
   buyerHandle: string
+  buyerWallet: string
   campus: CampusLocation
   step: EscrowStep
   status: EscrowStatus
-  createdAt: string
   txSignature?: string
+  createdAt: string
 }
 
-export interface OfflineQueueItem {
+export interface OfflinePaymentItem {
   id: string
+  payerWallet: string
+  recipientWallet: string
   merchant: string
   location: string
-  amountUsdc: number
-  method: string
-  createdAt: string
+  amountSol: number
+  memo: string
+  voucherSignature?: string
   status: 'queued' | 'settling' | 'settled'
   txSignature?: string
-}
-
-export type ActivityType =
-  | 'received'
-  | 'sent'
-  | 'escrow'
-  | 'offline'
-  | 'split'
-  | 'business'
-  | 'onchain'
-
-export interface ActivityItem {
-  id: string
-  title: string
-  subtitle: string
-  timestamp: string
-  amountUsdc: number // positive for incoming, negative for outgoing
-  type: ActivityType
-  txSignature?: string
+  createdAt: string
 }
 
 export interface SplitParticipant {
   id: string
   name: string
   handle: string
-  shareUsdc: number
+  walletAddress?: string
+  shareSol: number
   paid: boolean
+  txSignature?: string
   isMe?: boolean
 }
 
@@ -90,39 +80,33 @@ export interface SplitBill {
   id: string
   title: string
   category: string
-  totalUsdc: number
-  createdBy: string
-  createdAt: string
+  totalSol: number
+  creatorHandle: string
+  creatorWallet: string
   status: 'open' | 'settled'
   participants: SplitParticipant[]
+  createdAt: string
 }
 
 export interface BusinessOrder {
   id: string
   customerHandle: string
   itemSummary: string
-  amountUsdc: number
+  amountSol: number
   channel: 'Counter QR' | 'Offline QR' | 'Escrow Order'
   status: 'pending' | 'paid' | 'fulfilled'
+  txSignature?: string
   createdAt: string
-}
-
-export interface NotificationItem {
-  id: string
-  title: string
-  detail: string
-  time: string
-  read: boolean
-  tone: 'success' | 'warning' | 'info'
 }
 
 export interface UserProfile {
   fullName: string
   handle: string
   university: string
-  campusShort: string
   campus: CampusLocation
   department: string
+  businessMode: boolean
+  offlineReserveSol: number
 }
 
 export interface ToastMessage {
@@ -130,4 +114,5 @@ export interface ToastMessage {
   title: string
   description?: string
   tone: 'success' | 'error' | 'info'
+  explorerUrl?: string
 }
