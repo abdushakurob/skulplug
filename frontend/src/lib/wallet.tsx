@@ -10,21 +10,19 @@ import {
 } from 'react'
 import { getWallets } from '@wallet-standard/app'
 import {
-  Connection,
   LAMPORTS_PER_SOL,
   PublicKey,
   SystemProgram,
   Transaction,
   type ConfirmedSignatureInfo,
 } from '@solana/web3.js'
-import { devnetRpcUrl } from './solana'
+import { devnetUsdcMint, solanaConnection } from './solana'
 
 type Wallet = ReturnType<ReturnType<typeof getWallets>['get']>[number]
 type WalletAccount = Wallet['accounts'][number]
 
 const SESSION_KEY = 'skulplug_solana_wallet_v2'
 const CACHE_KEY = 'skulplug_wallet_cache_v2'
-const DEVNET_USDC_MINT = '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU'
 
 interface PersistedWalletSession {
   walletName: string
@@ -91,13 +89,12 @@ export interface WalletContextValue {
   disconnect: () => Promise<void>
   refreshBalance: (overrideAddress?: string) => Promise<void>
   requestDevnetAirdrop: (solAmount?: number) => Promise<TxResult>
+  sendDevnetTransaction: (transaction: Transaction) => Promise<TxResult>
   sendDevnetSol: (recipientAddress: string, solAmount: number) => Promise<TxResult>
   signSolTxForRelay: (recipientAddress: string, solAmount: number) => Promise<SignedOfflineTxResult>
   inspectRelayPayload: (raw: string) => DecodedRelayTx | null
   broadcastRelayPayload: (raw: string) => Promise<TxResult>
 }
-
-const connection = new Connection(devnetRpcUrl, 'confirmed')
 
 function readPersistedSession(): PersistedWalletSession | null {
   try {
@@ -244,12 +241,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       try {
         const pubkey = new PublicKey(target)
         const [lamports, txs, tokenAccounts, blockhashInfo] = await Promise.all([
-          connection.getBalance(pubkey),
-          connection.getSignaturesForAddress(pubkey, { limit: 12 }),
-          connection
-            .getParsedTokenAccountsByOwner(pubkey, { mint: new PublicKey(DEVNET_USDC_MINT) })
+          solanaConnection.getBalance(pubkey),
+          solanaConnection.getSignaturesForAddress(pubkey, { limit: 12 }),
+          solanaConnection
+            .getParsedTokenAccountsByOwner(pubkey, { mint: new PublicKey(devnetUsdcMint) })
             .catch(() => null),
-          connection.getLatestBlockhash('confirmed').catch(() => null),
+          solanaConnection.getLatestBlockhash('confirmed').catch(() => null),
         ])
 
         const sol = lamports / LAMPORTS_PER_SOL
@@ -470,11 +467,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       if (!address) return { ok: false, message: 'Connect a Solana wallet first.' }
       if (!navigator.onLine) return { ok: false, message: 'You are currently offline.' }
       try {
-        const sig = await connection.requestAirdrop(
+        const sig = await solanaConnection.requestAirdrop(
           new PublicKey(address),
           Math.round(solAmount * LAMPORTS_PER_SOL),
         )
-        await connection.confirmTransaction(sig, 'confirmed')
+        await solanaConnection.confirmTransaction(sig, 'confirmed')
         await refreshBalance(address)
         return {
           ok: true,
@@ -495,6 +492,80 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     [address, refreshBalance],
   )
 
+  const sendDevnetTransaction = useCallback(
+    async (transaction: Transaction): Promise<TxResult> => {
+      if (!address) return { ok: false, message: 'Connect your Solana wallet first.' }
+      if (!navigator.onLine) return { ok: false, message: 'You are currently offline.' }
+
+      try {
+        const authorized = await ensureAuthorizedAccount()
+        if (!authorized) {
+          return { ok: false, message: 'Reconnect your Solana wallet extension to sign transactions.' }
+        }
+        const { wallet, account } = authorized
+        const feePayer = new PublicKey(account.address)
+        const { blockhash, lastValidBlockHeight } =
+          await solanaConnection.getLatestBlockhash('confirmed')
+
+        transaction.feePayer = feePayer
+        transaction.recentBlockhash = blockhash
+        transaction.lastValidBlockHeight = lastValidBlockHeight
+        const serialized = transaction.serialize({
+          requireAllSignatures: false,
+          verifySignatures: false,
+        })
+        let signature = ''
+
+        const signAndSend = wallet.features['solana:signAndSendTransaction'] as
+          | {
+              signAndSendTransaction(
+                ...inputs: { transaction: Uint8Array; account: WalletAccount; chain: string }[]
+              ): Promise<{ signature: Uint8Array }[]>
+            }
+          | undefined
+        const signOnly = wallet.features['solana:signTransaction'] as
+          | {
+              signTransaction(
+                ...inputs: { transaction: Uint8Array; account: WalletAccount; chain: string }[]
+              ): Promise<{ signedTransaction: Uint8Array }[]>
+            }
+          | undefined
+
+        if (signAndSend) {
+          const [result] = await signAndSend.signAndSendTransaction({
+            transaction: serialized,
+            account,
+            chain: 'solana:devnet',
+          })
+          signature = encodeBase58(result.signature)
+        } else if (signOnly) {
+          const [result] = await signOnly.signTransaction({
+            transaction: serialized,
+            account,
+            chain: 'solana:devnet',
+          })
+          signature = await solanaConnection.sendRawTransaction(result.signedTransaction)
+        } else {
+          return { ok: false, message: `${wallet.name} does not expose a Solana signing feature.` }
+        }
+
+        await solanaConnection.confirmTransaction(
+          { signature, blockhash, lastValidBlockHeight },
+          'confirmed',
+        )
+        await refreshBalance(feePayer.toBase58())
+        return { ok: true, message: 'Transaction confirmed on Solana Devnet.', signature }
+      } catch (err) {
+        return {
+          ok: false,
+          message:
+            err instanceof Error ? err.message : 'Transaction rejected or failed on Solana Devnet.',
+        }
+      }
+    },
+    [address, ensureAuthorizedAccount, refreshBalance],
+  )
+
   const sendDevnetSol = useCallback(
     async (recipientAddress: string, solAmount: number): Promise<TxResult> => {
       if (!address) return { ok: false, message: 'Connect your Solana wallet first.' }
@@ -513,70 +584,19 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const lamports = Math.round(solAmount * LAMPORTS_PER_SOL)
       if (lamports <= 0) return { ok: false, message: 'Amount must be greater than 0 SOL.' }
 
-      try {
-        const authorized = await ensureAuthorizedAccount()
-        if (!authorized) {
-          return { ok: false, message: 'Reconnect your Solana wallet extension to sign transactions.' }
-        }
-        const { wallet, account } = authorized
-        const fromPubkey = new PublicKey(account.address)
-        const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed')
-
-        const tx = new Transaction({
-          feePayer: fromPubkey,
-          blockhash,
-          lastValidBlockHeight,
-        }).add(SystemProgram.transfer({ fromPubkey, toPubkey, lamports }))
-
-        const serialized = tx.serialize({ requireAllSignatures: false, verifySignatures: false })
-        let signature = ''
-
-        const signAndSend = wallet.features['solana:signAndSendTransaction'] as
-          | {
-              signAndSendTransaction(
-                ...inputs: { transaction: Uint8Array; account: WalletAccount; chain: string }[]
-              ): Promise<{ signature: Uint8Array }[]>
-            }
-          | undefined
-
-        const signOnly = wallet.features['solana:signTransaction'] as
-          | {
-              signTransaction(
-                ...inputs: { transaction: Uint8Array; account: WalletAccount; chain: string }[]
-              ): Promise<{ signedTransaction: Uint8Array }[]>
-            }
-          | undefined
-
-        if (signAndSend) {
-          const [res] = await signAndSend.signAndSendTransaction({
-            transaction: serialized,
-            account,
-            chain: 'solana:devnet',
-          })
-          signature = encodeBase58(res.signature)
-          await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
-        } else if (signOnly) {
-          const [res] = await signOnly.signTransaction({
-            transaction: serialized,
-            account,
-            chain: 'solana:devnet',
-          })
-          signature = await connection.sendRawTransaction(res.signedTransaction)
-          await connection.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, 'confirmed')
-        } else {
-          return { ok: false, message: `${wallet.name} does not expose a Solana signing feature.` }
-        }
-
-        await refreshBalance(fromPubkey.toBase58())
-        return { ok: true, message: `Sent ${solAmount} SOL on Solana Devnet.`, signature }
-      } catch (err) {
-        return {
-          ok: false,
-          message: err instanceof Error ? err.message : 'Transaction rejected or failed on Solana Devnet.',
-        }
-      }
+      const transaction = new Transaction().add(
+        SystemProgram.transfer({
+          fromPubkey: new PublicKey(address),
+          toPubkey,
+          lamports,
+        }),
+      )
+      const result = await sendDevnetTransaction(transaction)
+      return result.ok
+        ? { ...result, message: `Sent ${solAmount} SOL on Solana Devnet.` }
+        : result
     },
-    [address, ensureAuthorizedAccount, refreshBalance],
+    [address, sendDevnetTransaction],
   )
 
   /**
@@ -620,7 +640,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         let blockhash = cachedBlockhash
         if (navigator.onLine) {
           try {
-            const fresh = await connection.getLatestBlockhash('confirmed')
+            const fresh = await solanaConnection.getLatestBlockhash('confirmed')
             blockhash = fresh.blockhash
             setCachedBlockhash(fresh.blockhash)
           } catch {
@@ -725,11 +745,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         return { ok: false, message: 'Invalid or unsigned Solana relay payload.' }
       }
       try {
-        const signature = await connection.sendRawTransaction(decoded.rawBytes, {
+        const signature = await solanaConnection.sendRawTransaction(decoded.rawBytes, {
           skipPreflight: false,
           preflightCommitment: 'confirmed',
         })
-        await connection.confirmTransaction(signature, 'confirmed')
+        await solanaConnection.confirmTransaction(signature, 'confirmed')
         if (address) void refreshBalance(address)
         return {
           ok: true,
@@ -770,6 +790,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       disconnect,
       refreshBalance,
       requestDevnetAirdrop,
+      sendDevnetTransaction,
       sendDevnetSol,
       signSolTxForRelay,
       inspectRelayPayload,
@@ -792,6 +813,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       disconnect,
       refreshBalance,
       requestDevnetAirdrop,
+      sendDevnetTransaction,
       sendDevnetSol,
       signSolTxForRelay,
       inspectRelayPayload,
